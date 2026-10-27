@@ -96,6 +96,8 @@ function handleSubmit() {
       if (res.success) {
         toasted(res.success, "Benefits added for all insured successfully!", res.error);
         closeModal();
+      } else {
+        toasted(false, "", res.error || "Failed to add benefits for all insured");
       }
     }
   );

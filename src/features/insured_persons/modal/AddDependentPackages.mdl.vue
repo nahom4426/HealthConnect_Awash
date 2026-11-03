@@ -20,17 +20,29 @@ const props = defineProps({
   data: Object
 });
 
+function dependentSumAssured(pkg) {
+  return Number(pkg.depSumAssured) || Number(pkg.sumAssured) || 0;
+}
+
 function handleSubmit() {
+  if (apiRequest.pending.value) return;
+
   if (isReadOnly.value) {
     toasted(false, "", "Benefits are read-only on amend page");
     return;
   }
-  const selected = selectedPackages.value
-    .filter((pkg) => pkg.isSelected && Number(pkg.depSumAssured) > 0)
+  const individual = selectedPackages.value
+    .filter((pkg) => pkg.isSelected)
     .filter((pkg) => (pkg.planType || 'Individual_Plan') === 'Individual_Plan');
+  // Same amount the payload sends: depSumAssured, or sumAssured when only that came back
+  const selected = individual.filter((pkg) => dependentSumAssured(pkg) > 0);
 
-  if (selected.length === 0) {
+  if (individual.length === 0) {
     toasted(false, "", "Only Individual Plan packages can be saved for dependents");
+    return;
+  }
+  if (selected.length === 0) {
+    toasted(false, "", "Enter a sum assured for the selected package");
     return;
   }
 
@@ -48,7 +60,7 @@ function handleSubmit() {
           packageUuid: pkg.packageUuid,
           quotationUuid: props.data.quotationUuid || pkg.quotationUuid || null,
           sumAssured: 0,
-          depSumAssured: Number(pkg.depSumAssured) || Number(pkg.sumAssured) || 0,
+          depSumAssured: dependentSumAssured(pkg),
           depUsedBenefit: Number(pkg.depUsedBenefit) || Number(pkg.used) || 0,
           usedBenefit: 0,
           excessUsedBenefit: Number(pkg.excessUsedBenefit) || 0,

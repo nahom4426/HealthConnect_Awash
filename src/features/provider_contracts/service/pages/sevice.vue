@@ -8,25 +8,54 @@ import ServiceList from "../components/ServiceList.vue";
 import Button from "@/components/Button.vue";
 import { openModal } from "@customizer/modal-x";
 import { getServiceCategories, exportServicesByCategories } from "../api/serviceApi";
+import ChangeRequestList from "../../change_requests/components/ChangeRequestList.vue";
+import { getChangeRequests } from "../../change_requests/api/changeRequestApi";
+import { pageItems } from "../../change_requests/utils/changeRequest";
 
 const route = useRoute();
 const items = ["Services", "Drugs"];
-const active = ref(0);
-
-const setActive = (item) => {
-  active.value = item;
-};
 
 const components = [
   {
     name: "Services",
     component: ServiceList,
   },
+  {
+    name: "Change Requests",
+    key: "change-requests",
+    component: ChangeRequestList,
+  },
   // {
   //   name: "Drugs",
   //   component: Drugs,
   // },
 ];
+
+// ?tab=change-requests opens that tab (the change request page links back here).
+const initialTab = components.findIndex((c) => c.key && c.key === route.query.tab);
+const active = ref(initialTab > 0 ? initialTab : 0);
+const onServicesTab = computed(() => components[active.value].name === "Services");
+
+const setActive = (item) => {
+  active.value = item;
+};
+
+// Badge on the Change Requests tab: requests still waiting for review.
+const pendingRequests = ref(0);
+async function loadPendingRequests() {
+  if (!route.params.id) return;
+  const res = await getChangeRequests(route.params.id, { page: 1, limit: 50 });
+  if (res?.success) {
+    pendingRequests.value = pageItems(res.data).filter((b) => b.status === "PENDING_REVIEW").length;
+  }
+}
+onMounted(loadPendingRequests);
+// A request may have been finalized since the page opened (detail page, another browser tab).
+watch(active, loadPendingRequests);
+
+const tabProps = computed(() =>
+  onServicesTab.value ? { search: search.value, refetch: refetchServices.value } : {},
+);
 
 // Get provider ID from route
 const providerId = computed(() =>  route.params.providerUuid);
@@ -175,6 +204,13 @@ const exportServices = async () => {
       ]"
     >
       {{ item.name }}
+      <span
+        v-if="item.key === 'change-requests' && pendingRequests"
+        class="inline-flex justify-center items-center px-1.5 ml-1 min-w-5 h-5 text-xs font-semibold rounded-full bg-warning text-white"
+        :aria-label="`${pendingRequests} waiting for review`"
+      >
+        {{ pendingRequests }}
+      </span>
     </div>
   </div>
 
@@ -198,7 +234,7 @@ const exportServices = async () => {
 </div>
 
 
-      <div class="flex gap-3">
+      <div v-if="onServicesTab" class="flex gap-3">
         <div
           tabindex="0"
           class="flex overflow-hidden items-center w-full bg-surface-muted rounded-lg md:m focus-within:border-primary"
@@ -288,9 +324,9 @@ const exportServices = async () => {
       </div>
     </div>
     <component
-      :search="search"
-      :refetch="active === 0 ? refetchServices : 0"
+      v-bind="tabProps"
       :is="components[active].component"
+      @pending-count="(n) => (pendingRequests = n)"
     ></component>
 
     <!-- Export Modal -->

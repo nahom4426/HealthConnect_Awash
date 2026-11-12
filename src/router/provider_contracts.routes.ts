@@ -9,6 +9,7 @@ const ProviderContractIndex = () => import("@/features/provider_contracts/pages/
 const SuspendedContracts = () => import("@/features/provider_contracts/pages/SuspendedContracts.vue");
 const service = () => import("@/features/provider_contracts/service/pages/sevice.vue");
 const AddInstitutionsForContract = () => import("@/features/provider_contracts/pages/AddInstitutionsForContract.vue");
+const ChangeRequestDetail = () => import("@/features/provider_contracts/change_requests/pages/ChangeRequestDetail.vue");
 export default [
 	{
 		path: '/create_contract',
@@ -46,7 +47,14 @@ export default [
 				component: ActiveContracts,
 			},
 			{
-				path: 'services/:id/:providerUuid/:providerName',
+				// A provider's change request for this contract; the provider name comes in ?providerName
+				path: 'services/:id/:providerUuid/change-requests/:batchUuid',
+				name: 'Provider Contract Change Request',
+				component: ChangeRequestDetail,
+				meta: { title: 'Provider Change Request' },
+			},
+			{
+				path: 'services/:id/:providerUuid/:providerName?',
 				name: 'Provider Contract Services',
 				component: service,
 				props: true,

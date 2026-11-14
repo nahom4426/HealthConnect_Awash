@@ -129,3 +129,150 @@ export function pageItems(data) {
   if (Array.isArray(data)) return data;
   return Array.isArray(data?.content) ? data.content : [];
 }
+
+// ─── CSV export ─────────────────────────────────────────────────────────────
+
+const CSV_HEADERS = [
+  "item_uuid",
+  "service_id",
+  "change_type",
+  "current_code",
+  "current_name",
+  "current_price",
+  "requested_code",
+  "requested_name",
+  "requested_price",
+  "requested_effective_date",
+  "provider_reason",
+  "decision",
+  "rejection_reason",
+  "approved_effective_date",
+];
+
+function csvCell(v) {
+  const s = v === null || v === undefined ? "" : String(v);
+  // Quote if it contains comma, quote or newline
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+/**
+ * Build and trigger a download of the change request lines as a CSV.
+ * The payer fills `decision` (APPROVED / REJECTED), `rejection_reason` and
+ * optionally `approved_effective_date`, then imports it back via ImportCsvDecisions.
+ */
+export function exportLinesToCsv(lines = [], filename = "change-request.csv") {
+  const rows = [CSV_HEADERS];
+  for (const l of lines) {
+    rows.push([
+      l.itemUuid ?? "",
+      l.generatedServiceId ?? "",
+      l.changeType ?? "",
+      l.currentItemCode ?? "",
+      l.currentItemName ?? "",
+      l.currentPrice ?? "",
+      l.requestedItemCode ?? "",
+      l.requestedItemName ?? "",
+      l.requestedPrice ?? "",
+      toBusinessDate(l.requestedEffectiveDate),
+      l.reason ?? "",
+      l.status === LINE_STATUS.APPROVED || l.status === LINE_STATUS.REJECTED ? l.status : "",
+      l.rejectionReason ?? "",
+      toBusinessDate(l.approvedEffectiveDate),
+    ]);
+  }
+  const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ─── CSV import / parse ──────────────────────────────────────────────────────
+
+/** Split one CSV row respecting double-quoted fields. */
+function parseCsvRow(row) {
+  const cells = [];
+  let cur = "";
+  let inQuote = false;
+  for (let i = 0; i < row.length; i++) {
+    const ch = row[i];
+    if (inQuote) {
+      if (ch === '"' && row[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') inQuote = false;
+      else cur += ch;
+    } else {
+      if (ch === '"') inQuote = true;
+      else if (ch === ',') { cells.push(cur); cur = ""; }
+      else cur += ch;
+    }
+  }
+  cells.push(cur);
+  return cells;
+}
+
+/**
+ * Parse a CSV text exported by `exportLinesToCsv` and cross-check it against
+ * the loaded lines (matched by `item_uuid`).
+ *
+ * Returns `{ decisions, errors }`:
+ * - `decisions`: array of `{ itemUuid, status, rejectionReason, approvedEffectiveDate }` (only valid rows)
+ * - `errors`: array of human-readable error strings (row-level problems)
+ */
+export function parseCsvDecisions(csvText, linesByUuid = {}) {
+  const rawRows = csvText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  const decisions = [];
+  const errors = [];
+
+  if (!rawRows.length) {
+    errors.push("The file is empty.");
+    return { decisions, errors };
+  }
+
+  const headers = parseCsvRow(rawRows[0]).map((h) => h.trim().toLowerCase());
+  const col = (name) => headers.indexOf(name);
+
+  const idxUuid = col("item_uuid");
+  const idxDecision = col("decision");
+  const idxReason = col("rejection_reason");
+  const idxDate = col("approved_effective_date");
+
+  if (idxUuid < 0 || idxDecision < 0) {
+    errors.push("Missing required columns: item_uuid and decision. Make sure to use the exported CSV.");
+    return { decisions, errors };
+  }
+
+  for (let i = 1; i < rawRows.length; i++) {
+    const raw = rawRows[i].trim();
+    if (!raw) continue;
+    const cells = parseCsvRow(raw);
+    const rowNum = i + 1;
+
+    const uuid = (cells[idxUuid] ?? "").trim();
+    const decision = (cells[idxDecision] ?? "").trim().toUpperCase();
+    const reason = idxReason >= 0 ? (cells[idxReason] ?? "").trim() : "";
+    const dateStr = idxDate >= 0 ? (cells[idxDate] ?? "").trim() : "";
+
+    if (!uuid) { errors.push(`Row ${rowNum}: item_uuid is empty — skipped.`); continue; }
+    if (!linesByUuid[uuid]) { errors.push(`Row ${rowNum}: item_uuid "${uuid}" not found in this request — skipped.`); continue; }
+    if (decision !== LINE_STATUS.APPROVED && decision !== LINE_STATUS.REJECTED) {
+      if (!decision) { errors.push(`Row ${rowNum}: decision is empty — skipped.`); }
+      else { errors.push(`Row ${rowNum}: decision "${decision}" is invalid; use APPROVED or REJECTED.`); }
+      continue;
+    }
+    if (decision === LINE_STATUS.REJECTED && !reason) {
+      errors.push(`Row ${rowNum}: rejection_reason is required when decision is REJECTED.`);
+      continue;
+    }
+
+    const approvedEffectiveDate = dateStr ? toEffectiveInstant(dateStr) : null;
+    decisions.push({ itemUuid: uuid, status: decision, rejectionReason: reason || undefined, approvedEffectiveDate: approvedEffectiveDate || undefined });
+  }
+
+  return { decisions, errors };
+}

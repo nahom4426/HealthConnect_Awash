@@ -11,6 +11,7 @@ import { toasted } from "@/utils/utils";
 import { finalizeChangeRequest, getChangeRequestLines, getChangeRequests } from "../api/changeRequestApi";
 import {
   canFinalize,
+  exportLinesToCsv,
   formatDate,
   formatPrice,
   isAdd,
@@ -142,6 +143,23 @@ function bulkDecide(decision) {
   );
 }
 
+function doExport() {
+  const name = `change-request-${batchUuid.value.slice(0, 8)}.csv`;
+  exportLinesToCsv(lines.value, name);
+}
+
+function importCsv() {
+  openModal(
+    "ImportCsvDecisions",
+    { batchUuid: batchUuid.value, lines: lines.value },
+    (updatedLines) => {
+      if (!Array.isArray(updatedLines) || !updatedLines.length) return;
+      const byId = new Map(updatedLines.map((u) => [u.itemUuid, u]));
+      lines.value = lines.value.map((l) => (byId.has(l.itemUuid) ? { ...l, ...byId.get(l.itemUuid) } : l));
+    },
+  );
+}
+
 const finalizeReq = useApiRequest();
 function finalize() {
   const { approved, rejected } = counts.value;
@@ -203,6 +221,24 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
           {{ statusLabel(batch.status) }}
         </span>
         <Button type="secondary" size="sm" :pending="loading" @click="load">Refresh</Button>
+        <Button
+          v-if="canReview && lines.length"
+          type="secondary"
+          size="sm"
+          title="Download all lines as CSV to review offline"
+          @click="doExport"
+        >
+          ↓ Export CSV
+        </Button>
+        <Button
+          v-if="canReview"
+          type="secondary"
+          size="sm"
+          title="Upload a filled-in CSV to apply decisions in bulk"
+          @click="importCsv"
+        >
+          ↑ Import decisions
+        </Button>
         <Button
           v-if="canReview"
           size="sm"

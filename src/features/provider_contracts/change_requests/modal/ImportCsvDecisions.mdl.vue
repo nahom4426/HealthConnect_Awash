@@ -1,33 +1,38 @@
 <script setup>
 /**
- * ImportCsvDecisions — payer uploads a filled-in CSV (exported from this request) to bulk-apply
- * APPROVED / REJECTED decisions. Invalid rows are shown as warnings; valid rows are posted via the
- * existing bulk-review endpoint. The parent receives the array of updated line objects on close.
+ * ImportCsvDecisions — payer uploads a filled-in Excel/CSV file (exported from this request)
+ * to bulk-apply APPROVED / REJECTED decisions. Rows are matched by service_id.
+ * Invalid rows are shown as warnings; valid rows are posted via the existing bulk-review endpoint.
+ * The parent receives the array of updated line objects on close.
  */
 import { computed, ref } from "vue";
 import { closeModal } from "@customizer/modal-x";
 import { toasted } from "@/utils/utils";
 import { reviewChangeLines } from "../api/changeRequestApi";
-import { LINE_STATUS, parseCsvDecisions } from "../utils/changeRequest";
+import { LINE_STATUS, parseRowDecisions } from "../utils/changeRequest";
 
 const props = defineProps({
   data: { type: Object, default: () => ({}) },
 });
 
 const batchUuid = computed(() => props.data?.batchUuid ?? "");
-const linesByUuid = computed(() => {
+
+/** Map generatedServiceId → line, used to match imported rows. */
+const linesByServiceId = computed(() => {
   const map = {};
-  for (const l of props.data?.lines ?? []) if (l?.itemUuid) map[l.itemUuid] = l;
+  for (const l of props.data?.lines ?? []) {
+    if (l?.generatedServiceId) map[l.generatedServiceId] = l;
+  }
   return map;
 });
 
 // ─── State ───────────────────────────────────────────────────────────────────
 const fileInput = ref(null);
-const fileName = ref("");
-const decisions = ref([]);   // valid parsed rows
-const parseErrors = ref([]); // per-row errors
-const parsed = ref(false);
-const applying = ref(false);
+const fileName  = ref("");
+const decisions = ref([]);
+const parseErrors = ref([]);
+const parsed    = ref(false);
+const applying  = ref(false);
 
 const approved = computed(() => decisions.value.filter((d) => d.status === LINE_STATUS.APPROVED).length);
 const rejected = computed(() => decisions.value.filter((d) => d.status === LINE_STATUS.REJECTED).length);
@@ -46,35 +51,69 @@ async function handleFile(e) {
   reset();
   const file = e.target.files?.[0];
   if (!file) return;
-  if (!file.name.match(/\.(csv)$/i) && !file.type.includes("csv") && !file.type.includes("text")) {
-    parseErrors.value = ["Please upload a CSV file (.csv)."];
+
+  const isXlsx = /\.(xlsx|xls)$/i.test(file.name) || file.type.includes("spreadsheet") || file.type.includes("excel");
+  const isCsv  = /\.csv$/i.test(file.name) || file.type.includes("csv") || file.type.includes("text");
+
+  if (!isXlsx && !isCsv) {
+    parseErrors.value = ["Please upload the Excel file (.xlsx) exported from this request, or a .csv file."];
     parsed.value = true;
     return;
   }
+
   fileName.value = file.name;
-  const text = await file.text();
-  const result = parseCsvDecisions(text, linesByUuid.value);
+
+  let rows; // string[][]
+  try {
+    if (isXlsx) {
+      const XLSX = await import("xlsx");
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" })
+        .map((row) => row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))));
+    } else {
+      const text = await file.text();
+      const rawLines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+      rows = rawLines.map((line) => {
+        const cells = [];
+        let cur = "";
+        let inQuote = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (inQuote) {
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') inQuote = false;
+            else cur += ch;
+          } else {
+            if (ch === '"') inQuote = true;
+            else if (ch === ',') { cells.push(cur); cur = ""; }
+            else cur += ch;
+          }
+        }
+        cells.push(cur);
+        return cells;
+      }).filter((r) => r.some((c) => c.trim()));
+    }
+  } catch (err) {
+    parseErrors.value = [`Could not read the file: ${err?.message || "unknown error"}`];
+    parsed.value = true;
+    return;
+  }
+
+  const result = parseRowDecisions(rows, linesByServiceId.value);
   decisions.value = result.decisions;
   parseErrors.value = result.errors;
   parsed.value = true;
 }
 
 // ─── Apply ───────────────────────────────────────────────────────────────────
-/**
- * Group decisions by (status, rejectionReason, approvedEffectiveDate) so we can
- * make one API call per group instead of one per line.
- */
 function groupDecisions(list) {
   const groups = new Map();
   for (const d of list) {
     const key = `${d.status}|||${d.rejectionReason ?? ""}|||${d.approvedEffectiveDate ?? ""}`;
     if (!groups.has(key)) {
-      groups.set(key, {
-        status: d.status,
-        rejectionReason: d.rejectionReason,
-        approvedEffectiveDate: d.approvedEffectiveDate,
-        itemUuids: [],
-      });
+      groups.set(key, { status: d.status, rejectionReason: d.rejectionReason, approvedEffectiveDate: d.approvedEffectiveDate, itemUuids: [] });
     }
     groups.get(key).itemUuids.push(d.itemUuid);
   }
@@ -91,20 +130,18 @@ async function apply() {
         reviewChangeLines(batchUuid.value, {
           itemUuids: g.itemUuids,
           status: g.status,
-          ...(g.rejectionReason ? { rejectionReason: g.rejectionReason } : {}),
-          ...(g.approvedEffectiveDate ? { approvedEffectiveDate: g.approvedEffectiveDate } : {}),
+          ...(g.rejectionReason        ? { rejectionReason: g.rejectionReason }               : {}),
+          ...(g.approvedEffectiveDate  ? { approvedEffectiveDate: g.approvedEffectiveDate }    : {}),
         }),
       ),
     );
 
     const failed = results.filter((r) => !r?.success);
     if (failed.length) {
-      const msg = failed[0]?.error || "Some decisions could not be applied.";
-      toasted(false, msg);
+      toasted(false, failed[0]?.error || "Some decisions could not be applied.");
       return;
     }
 
-    // Collect all updated lines from every response
     const updatedLines = results.flatMap((r) => {
       const data = r?.data;
       if (Array.isArray(data)) return data;
@@ -130,32 +167,29 @@ async function apply() {
     <div class="w-full max-w-lg bg-white rounded-xl shadow-xl overflow-hidden">
       <!-- Header -->
       <div class="flex justify-between items-center px-6 py-4 border-b border-line">
-        <h2 class="text-base font-semibold text-ink">Import decisions from CSV</h2>
+        <h2 class="text-base font-semibold text-ink">Import decisions from file</h2>
         <button type="button" class="text-ink-muted hover:text-ink" aria-label="Close" @click="closeModal()">✕</button>
       </div>
 
       <div class="px-6 py-5 space-y-4">
         <!-- Instructions -->
         <p class="text-sm text-ink-muted">
-          Upload the CSV you exported from this request. Fill in the
-          <code class="px-1 rounded bg-surface-muted text-xs font-mono">decision</code> column
-          (APPROVED or REJECTED) and
-          <code class="px-1 rounded bg-surface-muted text-xs font-mono">rejection_reason</code>
-          where needed. Rows left blank or with errors are skipped.
+          Upload the Excel file you exported from this request. For each row, select
+          <strong class="text-ink">APPROVED</strong> or <strong class="text-ink">REJECTED</strong>
+          from the dropdown in the <em>Decision</em> column, and add a rejection reason where needed.
+          Rows with no decision are skipped.
         </p>
 
         <!-- File picker -->
         <div>
-          <label class="block mb-1.5 text-sm font-medium text-ink">CSV file</label>
+          <label class="block mb-1.5 text-sm font-medium text-ink">Excel or CSV file</label>
           <div class="flex gap-2 items-center">
-            <label
-              class="flex gap-2 items-center px-4 py-2 text-sm font-medium rounded-xl border cursor-pointer border-line hover:bg-surface-muted text-ink"
-            >
+            <label class="flex gap-2 items-center px-4 py-2 text-sm font-medium rounded-xl border cursor-pointer border-line hover:bg-surface-muted text-ink">
               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
               Choose file
-              <input ref="fileInput" type="file" accept=".csv,text/csv" class="sr-only" @change="handleFile" />
+              <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only" @change="handleFile" />
             </label>
             <span class="text-sm text-ink-muted truncate">{{ fileName || "No file chosen" }}</span>
             <button v-if="fileName" type="button" class="text-xs text-error-strong hover:underline shrink-0" @click="reset">Remove</button>
@@ -177,7 +211,7 @@ async function apply() {
           </div>
 
           <div v-if="!decisions.length && !parseErrors.length" class="text-sm text-ink-muted">
-            No valid decisions found in the file.
+            No decisions found — make sure the Decision column is filled in.
           </div>
 
           <!-- Row-level errors / warnings -->

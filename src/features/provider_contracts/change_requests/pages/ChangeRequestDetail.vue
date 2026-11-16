@@ -11,7 +11,7 @@ import { toasted } from "@/utils/utils";
 import { finalizeChangeRequest, getChangeRequestLines, getChangeRequests } from "../api/changeRequestApi";
 import {
   canFinalize,
-  exportLinesToCsv,
+  exportLinesToXlsx,
   formatDate,
   formatPrice,
   isAdd,
@@ -144,8 +144,8 @@ function bulkDecide(decision) {
 }
 
 function doExport() {
-  const name = `change-request-${batchUuid.value.slice(0, 8)}.csv`;
-  exportLinesToCsv(lines.value, name);
+  const name = `change-request-${batchUuid.value.slice(0, 8)}.xlsx`;
+  exportLinesToXlsx(lines.value, name);
 }
 
 function importCsv() {

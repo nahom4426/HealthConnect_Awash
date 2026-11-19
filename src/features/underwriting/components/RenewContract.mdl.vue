@@ -48,14 +48,6 @@ function addYears(dateStr, years) {
   return d.toISOString().split('T')[0];
 }
 
-function appendRenewSuffix(policy) {
-  const base = String(policy || '').trim();
-  if (!base) return '';
-  const suffix = '-Renewed';
-  if (base.toLowerCase().endsWith(suffix)) return base;
-  return `${base}${suffix}`;
-}
-
 const previousEndDate = computed(() => {
   return toInputDate(props.data?.previousEndDate || props.data?.contract?.endDate || '');
 });
@@ -83,9 +75,10 @@ const endDateMin = computed(() => {
 // Prefill defaults for renewal
 beginDate.value = suggestedBeginDate.value;
 endDate.value = beginDate.value ? suggestedEndDate.value : '';
-policyNumber.value = appendRenewSuffix(
+// A renewal keeps the policy number; the endorsement number is what tells the terms apart.
+policyNumber.value = String(
   props.data?.policyNumber || props.data?.contract?.policyNumber || ''
-);
+).trim();
 
 watch(
   () => beginDate.value,
@@ -115,8 +108,8 @@ function handleSubmit() {
     toasted(false, '', 'Missing contractUuid');
     return;
   }
-  if (!beginDate.value || !endDate.value || !policyNumber.value) {
-    toasted(false, '', 'Please fill begin date, end date, and policy number');
+  if (!beginDate.value || !endDate.value) {
+    toasted(false, '', 'Please fill begin date and end date');
     return;
   }
 
@@ -132,7 +125,6 @@ function handleSubmit() {
   const payload = {
     beginDate: beginDate.value,
     endDate: endDate.value,
-    policyNumber: policyNumber.value,
   };
 
   req.send(
@@ -161,7 +153,7 @@ function handleSubmit() {
       size="xmd"
       class="flex flex-col max-h-[90vh] overflow-hidden"
       title="Renew Contract"
-      subtitle="Enter new policy dates and policy number"
+      subtitle="Enter the new policy dates"
     >
       <div class="overflow-y-auto overflow-x-hidden form-scrollbar">
         <Form class="p-6 space-y-6" id="renewContractForm" @submit.prevent="handleSubmit">
@@ -192,10 +184,13 @@ function handleSubmit() {
             <label class="block text-xs font-medium text-ink-muted">Policy Number</label>
             <input
               type="text"
-              v-model="policyNumber"
-              class="px-3 py-2 w-full text-sm rounded-lg border border-line-strong shadow-sm focus:ring-primary focus:border-primary"
-              placeholder="Policy number"
+              :value="policyNumber"
+              readonly
+              class="px-3 py-2 w-full text-sm rounded-lg border cursor-not-allowed border-line-strong bg-gray-100 text-ink-muted"
             />
+            <p class="text-xs text-ink-muted">
+              The policy number stays the same on renewal. A new endorsement number is generated.
+            </p>
           </div>
 
           <div class="flex gap-3 justify-end pt-4 border-t">

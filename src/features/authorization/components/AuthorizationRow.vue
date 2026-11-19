@@ -2,6 +2,8 @@
 import { openModal } from "@customizer/modal-x";
 import { useAuthorizationStore } from "../store/authorizationStore";
 import { formatMoney } from "@/utils/utils";
+import { useAuthorizationAlerts } from "@/stores/authorizationAlerts";
+import { waitingAge, waitingClass } from "@/features/provider_contracts/change_requests/utils/changeRequest";
 
 const props = defineProps({
   rowData: {
@@ -110,6 +112,11 @@ function getStatusStyle(status) {
   }
 }
 
+// Requested and not decided yet: how long it has waited (amber after 2 days, red after 5).
+const authorizationAlerts = useAuthorizationAlerts();
+const isRequested = (row) => String(row?.status || "").toUpperCase() === "REQUESTED";
+const requestedAt = (row) => row?.audit?.createdAt || row?.createdAt || null;
+
 function openChangeStatusModal(row) {
   openModal(
     "ChangeAuthorizationStatus",
@@ -142,6 +149,7 @@ function openChangeStatusModal(row) {
         activeDays: result.activeDays ?? row?.activeDays,
         authorizedAmount: result.authorizedAmount ?? row?.authorizedAmount,
       });
+      authorizationAlerts.refresh(); // the menu badge drops a decided request at once
     }
   );
 }
@@ -151,15 +159,26 @@ function openChangeStatusModal(row) {
   <tr
     v-for="(row, idx) in rowData"
     :key="row?.authorizationUuid || idx"
-    class="bg-white border-b transition-colors duration-150 ease-in-out hover:bg-surface-muted"
+    class="border-b transition-colors duration-150 ease-in-out hover:bg-surface-muted"
+    :class="isRequested(row) ? 'bg-warning-soft/40' : 'bg-white'"
   >
-    <td class="p-4 font-medium text-ink-subtle">
+    <td
+      class="p-4 font-medium text-ink-subtle"
+      :class="isRequested(row) ? 'border-l-4 border-l-warning' : ''"
+    >
       {{ (props.currentPage - 1) * props.perPage + idx + 1 }}
     </td>
 
     <td class="p-3 py-4" v-for="key in rowKeys" :key="key">
       <div v-if="key === 'status'" class="truncate">
         <span :class="getStatusStyle(row?.status)">{{ row?.status || '-' }}</span>
+        <div v-if="isRequested(row) && requestedAt(row)" class="mt-1.5">
+          <span
+            class="px-2 py-0.5 text-[11px] font-medium rounded-full ring-1"
+            :class="waitingClass(waitingAge(requestedAt(row)).tone)"
+            :title="`Requested ${new Date(requestedAt(row)).toLocaleString()}`"
+          >waiting {{ waitingAge(requestedAt(row)).label }}</span>
+        </div>
       </div>
       <div v-else-if="key === 'institutionName'">
         <div class="flex flex-col gap-1.5">

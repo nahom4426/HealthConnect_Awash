@@ -9,8 +9,7 @@ import Button from "@/components/Button.vue";
 import { openModal } from "@customizer/modal-x";
 import { getServiceCategories, exportServicesByCategories } from "../api/serviceApi";
 import ChangeRequestList from "../../change_requests/components/ChangeRequestList.vue";
-import { getChangeRequests } from "../../change_requests/api/changeRequestApi";
-import { pageItems } from "../../change_requests/utils/changeRequest";
+import { useChangeRequestAlerts } from "@/stores/changeRequestAlerts";
 
 const route = useRoute();
 const items = ["Services", "Drugs"];
@@ -40,18 +39,13 @@ const setActive = (item) => {
   active.value = item;
 };
 
-// Badge on the Change Requests tab: requests still waiting for review.
-const pendingRequests = ref(0);
-async function loadPendingRequests() {
-  if (!route.params.id) return;
-  const res = await getChangeRequests(route.params.id, { page: 1, limit: 50 });
-  if (res?.success) {
-    pendingRequests.value = pageItems(res.data).filter((b) => b.status === "PENDING_REVIEW").length;
-  }
-}
-onMounted(loadPendingRequests);
+// Badge on the Change Requests tab: this contract's requests still waiting for review (shared count, also
+// used by the menu and the contract lists).
+const changeRequestAlerts = useChangeRequestAlerts();
+const pendingRequests = computed(() => changeRequestAlerts.countFor(route.params.id));
+onMounted(() => changeRequestAlerts.refresh());
 // A request may have been finalized since the page opened (detail page, another browser tab).
-watch(active, loadPendingRequests);
+watch(active, () => changeRequestAlerts.refresh());
 
 const tabProps = computed(() =>
   onServicesTab.value ? { search: search.value, refetch: refetchServices.value } : {},
@@ -326,7 +320,7 @@ const exportServices = async () => {
     <component
       v-bind="tabProps"
       :is="components[active].component"
-      @pending-count="(n) => (pendingRequests = n)"
+      @pending-count="() => changeRequestAlerts.refresh()"
     ></component>
 
     <!-- Export Modal -->

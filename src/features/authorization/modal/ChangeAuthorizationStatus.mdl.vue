@@ -145,23 +145,31 @@ function toDdMmYyyy(v) {
   return parsed ? parsed.ddMmYyyy : "";
 }
 
+// Amount, end date and days only matter when approving; rejecting or cancelling just changes the status.
+const isApproving = computed(() => status.value === "APPROVED");
+
 async function submit() {
   if (!authorizationUuid.value) return;
   if (!status.value) return;
 
-  if (!endDateRaw.value) {
-    toasted(false, "Please select an end date", "");
-    return;
+  let payload = { status: status.value };
+  if (isApproving.value) {
+    const parsedAmount = amount.value !== "" && amount.value !== null && amount.value !== undefined ? Number(amount.value) : NaN;
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      toasted(false, "", "Enter the authorized amount to approve");
+      return;
+    }
+    if (!endDateRaw.value) {
+      toasted(false, "", "Select an end date to approve");
+      return;
+    }
+    payload = {
+      ...payload,
+      endDate: toDdMmYyyy(endDateRaw.value),
+      activeDays: activeDays.value ? Number(activeDays.value) : undefined,
+      amount: parsedAmount,
+    };
   }
-
-  const parsedAmount = amount.value !== "" && amount.value !== null && amount.value !== undefined ? Number(amount.value) : (props.data?.authorizedAmount ?? 0);
-
-  const payload = {
-    status: status.value,
-    endDate: toDdMmYyyy(endDateRaw.value),
-    activeDays: activeDays.value ? Number(activeDays.value) : undefined,
-    amount: parsedAmount,
-  };
 
   api.send(
     () => changeAuthorizationStatus(authorizationUuid.value, payload),
@@ -172,12 +180,14 @@ async function submit() {
           success: true,
           authorizationUuid: authorizationUuid.value,
           status: payload.status,
-          endDate: endDateRaw.value ? `${endDateRaw.value}T00:00:00.000+00:00` : payload.endDate,
-          activeDays: payload.activeDays,
-          authorizedAmount: payload.amount,
+          // Only an approval changes these; otherwise the row keeps its values.
+          endDate: isApproving.value ? `${endDateRaw.value}T00:00:00.000+00:00` : undefined,
+          activeDays: isApproving.value ? payload.activeDays : undefined,
+          authorizedAmount: isApproving.value ? payload.amount : undefined,
         });
       } else {
-        toasted(false, "Failed to update authorization", res?.error);
+        // A server error is already shown as a toast by the API layer; only add one when it gave no reason.
+        if (!res?.error) toasted(false, "", "Failed to update authorization");
       }
     }
   );
@@ -289,8 +299,14 @@ async function submit() {
             />
           </div>
 
+          <p v-if="!isApproving" class="text-sm text-ink-muted">
+            {{ status === 'REJECTED' ? 'Rejecting' : status === 'CANCELLED' ? 'Cancelling' : 'Saving' }} only changes the
+            status. The provider can't use this authorization unless it is approved.
+          </p>
+
+          <template v-if="isApproving">
           <div class="flex flex-col gap-1">
-            <label class="text-sm font-medium text-ink-muted">Authorized Amount</label>
+            <label class="text-sm font-medium text-ink-muted">Authorized Amount *</label>
             <input
               v-model="amount"
               type="number"
@@ -302,7 +318,7 @@ async function submit() {
           </div>
 
           <div class="flex flex-col gap-1">
-            <label class="text-sm font-medium text-ink-muted">End Date</label>
+            <label class="text-sm font-medium text-ink-muted">End Date *</label>
             <input
               v-model="endDateRaw"
               type="date"
@@ -320,6 +336,7 @@ async function submit() {
               class="h-10 px-3 text-sm border border-line rounded-lg focus:outline-none focus:border-primary"
             />
           </div>
+          </template>
         </div>
 
         <div class="flex gap-3 justify-end items-center pt-2 border-t">

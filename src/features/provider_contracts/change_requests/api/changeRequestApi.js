@@ -39,3 +39,22 @@ export function reviewChangeLines(batchUuid, body) {
 export function finalizeChangeRequest(batchUuid) {
   return api.addAuthenticationHeader().post(`${basePath}/batch/${batchUuid}/finalize`, {});
 }
+
+/** Requests waiting for review across all contracts, oldest first. query: { page (1-based), limit } */
+export function getPendingChangeRequests(query = {}) {
+  return api.addAuthenticationHeader().get(`${basePath}/pending`, { params: query });
+}
+
+/**
+ * { total, byContract: { contractUuid: n }, byContractStatus: { ACTIVE: n, ... } } of requests waiting for review.
+ * Polled in the background for the menu badges, so it goes straight to axios: a failure must not pop an error
+ * toast every few minutes. Resolves to the summary, or null when it could not be read.
+ */
+export async function getPendingChangeRequestSummary() {
+  try {
+    const res = await api.addAuthenticationHeader().api.get(`${basePath}/pending/summary`);
+    return res?.data ?? null;
+  } catch {
+    return null;
+  }
+}

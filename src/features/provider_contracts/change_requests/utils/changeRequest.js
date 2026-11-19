@@ -313,3 +313,25 @@ export function parseRowDecisions(rows = [], linesByServiceId = {}) {
 
   return { decisions, errors };
 }
+
+// How long a request has been waiting for review. Amber from WAIT_WARN_DAYS, red from WAIT_LATE_DAYS.
+export const WAIT_WARN_DAYS = 2;
+export const WAIT_LATE_DAYS = 5;
+
+/** { days, label, tone: "normal" | "warning" | "late" } for a request received at `createdAt`. */
+export function waitingAge(createdAt, now = new Date()) {
+  const received = createdAt ? new Date(createdAt) : null;
+  if (!received || Number.isNaN(received.getTime())) return { days: 0, label: "—", tone: "normal" };
+  const hours = Math.max(0, (now.getTime() - received.getTime()) / 36e5);
+  const days = Math.floor(hours / 24);
+  const label = hours < 1 ? "Just now" : hours < 24 ? `${Math.floor(hours)} h` : `${days} day${days === 1 ? "" : "s"}`;
+  const tone = days >= WAIT_LATE_DAYS ? "late" : days >= WAIT_WARN_DAYS ? "warning" : "normal";
+  return { days, label, tone };
+}
+
+/** Badge classes for waitingAge().tone. */
+export function waitingClass(tone) {
+  if (tone === "late") return "bg-error-soft text-error-strong ring-error/20";
+  if (tone === "warning") return "bg-warning-soft text-warning-strong ring-warning/20";
+  return "bg-surface-muted text-ink-muted ring-line";
+}

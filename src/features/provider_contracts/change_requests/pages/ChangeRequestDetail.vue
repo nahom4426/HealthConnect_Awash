@@ -21,7 +21,9 @@ import {
   statusClass,
   statusLabel,
 } from "../utils/changeRequest";
+import { useChangeRequestAlerts } from "@/stores/changeRequestAlerts";
 
+const changeRequestAlerts = useChangeRequestAlerts();
 const route = useRoute();
 const router = useRouter();
 const contractUuid = computed(() => String(route.params.id || ""));
@@ -183,6 +185,7 @@ function finalize() {
           if (!res.success) return; // the error is already shown as a toast
           toasted(true, typeof res.data === "string" && res.data ? res.data : "Request finalized");
           load();
+          changeRequestAlerts.refresh(); // the menu and contract-list badges drop this request at once
         },
       );
     },

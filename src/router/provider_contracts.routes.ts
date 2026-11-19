@@ -10,7 +10,15 @@ const SuspendedContracts = () => import("@/features/provider_contracts/pages/Sus
 const service = () => import("@/features/provider_contracts/service/pages/sevice.vue");
 const AddInstitutionsForContract = () => import("@/features/provider_contracts/pages/AddInstitutionsForContract.vue");
 const ChangeRequestDetail = () => import("@/features/provider_contracts/change_requests/pages/ChangeRequestDetail.vue");
+const PendingChangeRequests = () => import("@/features/provider_contracts/change_requests/pages/PendingChangeRequests.vue");
 export default [
+	{
+		// Provider change requests waiting for review, across all contracts
+		path: '/change_requests',
+		name: 'Waiting for Review',
+		component: PendingChangeRequests,
+		meta: { requiresAuth: true, permissions: ["Active Contract", "Suspended Contract", "Expired Contracts"], title: 'Waiting for Review' },
+	},
 	{
 		path: '/create_contract',
 		name: 'Create Contract',

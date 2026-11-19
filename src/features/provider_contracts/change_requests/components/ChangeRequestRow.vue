@@ -1,6 +1,6 @@
 <script setup>
 // Row component for the change request list (ChangeRequestList.vue). Renders every <tr> itself.
-import { formatDate, statusClass, statusLabel } from "../utils/changeRequest";
+import { formatDate, statusClass, statusLabel, waitingAge, waitingClass } from "../utils/changeRequest";
 
 const props = defineProps({
   rowData: { type: Array, required: true },
@@ -35,6 +35,12 @@ const waiting = (b) => Math.max(0, (b?.totalItems || 0) - (b?.approvedCount || 0
       <span class="px-2.5 py-1 text-xs font-medium rounded-full ring-1" :class="statusClass(batch.status)">
         {{ statusLabel(batch.status) }}
       </span>
+      <div v-if="batch.status === 'PENDING_REVIEW'" class="mt-1.5">
+        <span
+          class="px-2 py-0.5 text-[11px] font-medium rounded-full ring-1"
+          :class="waitingClass(waitingAge(batch.createdAt).tone)"
+        >waiting {{ waitingAge(batch.createdAt).label }}</span>
+      </div>
       <div v-if="batch.status === 'FINALIZED' && (batch.finalizedBy || batch.finalizedAt)" class="mt-1 text-xs text-ink-subtle">
         {{ batch.finalizedBy ? `by ${batch.finalizedBy}` : "" }}
         {{ batch.finalizedAt ? `· ${formatDate(batch.finalizedAt)}` : "" }}

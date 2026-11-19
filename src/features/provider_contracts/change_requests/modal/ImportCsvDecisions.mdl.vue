@@ -48,9 +48,9 @@ function reset() {
 }
 
 async function handleFile(e) {
-  reset();
-  const file = e.target.files?.[0];
+  const file = e.target.files?.[0];  // read before reset() clears the input
   if (!file) return;
+  reset();
 
   const isXlsx = /\.(xlsx|xls)$/i.test(file.name) || file.type.includes("spreadsheet") || file.type.includes("excel");
   const isCsv  = /\.csv$/i.test(file.name) || file.type.includes("csv") || file.type.includes("text");

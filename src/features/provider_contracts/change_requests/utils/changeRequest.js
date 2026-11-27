@@ -11,6 +11,7 @@ const LABELS = Object.freeze({
   REJECTED: "Rejected",
   UPDATE: "Change",
   ADD: "New service",
+  REMOVE: "Remove",
 });
 
 /** Display label for a batch status, line status or change type. Unknown values come back as-is. */
@@ -36,6 +37,8 @@ export function statusClass(value) {
 }
 
 export const isAdd = (line) => line?.changeType === "ADD";
+/** The provider no longer has this code: approving it deactivates the service on this contract. */
+export const isRemove = (line) => line?.changeType === "REMOVE";
 
 /**
  * "current -> requested" rows for code, name and price.
@@ -124,6 +127,22 @@ export function todayBusinessDate(now = new Date()) {
   return toBusinessDate(now.toISOString());
 }
 
+/**
+ * Whether a request line matches a search: code or name (now or requested) or the hub service id, ignoring case.
+ * Every typed word must appear ("blood count" finds "Complete blood count"); spaces in a code don't matter
+ * ("lab12" finds "LAB 12"). An empty search matches every line.
+ */
+export function lineMatchesSearch(line = {}, query = "") {
+  const q = String(query ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!q) return true;
+  const text = [line.requestedItemCode, line.currentItemCode, line.requestedItemName, line.currentItemName, line.generatedServiceId]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  return q.split(" ").every((w) => text.includes(w)) || text.replace(/ /g, "").includes(q.replace(/ /g, ""));
+}
+
 /** Unwrap a paged response ({ content } | array) into a list. */
 export function pageItems(data) {
   if (Array.isArray(data)) return data;
@@ -148,7 +167,7 @@ const EXPORT_COLUMNS = [
   { key: "approved_effective_date",  header: "Approved Effective Date",  width: 22 },
 ];
 
-const TYPE_LABEL = { ADD: "New service", UPDATE: "Update existing" };
+const TYPE_LABEL = { ADD: "New service", UPDATE: "Update existing", REMOVE: "Remove" };
 
 /**
  * Build and trigger a download of the change request lines as an Excel file.

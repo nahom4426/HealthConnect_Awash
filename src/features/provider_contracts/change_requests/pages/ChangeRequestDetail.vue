@@ -15,9 +15,11 @@ import {
   formatDate,
   formatPrice,
   isAdd,
+  isRemove,
   lineCounts,
   lineDiffs,
   pageItems,
+  lineMatchesSearch,
   statusClass,
   statusLabel,
 } from "../utils/changeRequest";
@@ -82,6 +84,13 @@ const counts = computed(() => lineCounts(lines.value));
 
 // Status filter for the lines; the count cards double as the filter buttons.
 const filter = ref("ALL");
+// Search by code or name; works together with the status filter
+const search = ref("");
+const narrowed = computed(() => filter.value !== "ALL" || search.value.trim() !== "");
+function showAll() {
+  filter.value = "ALL";
+  search.value = "";
+}
 const FILTERS = [
   { value: "ALL", label: "Lines", countKey: "total", tone: "text-ink" },
   { value: "APPROVED", label: "Approved", countKey: "approved", tone: "text-success-strong" },
@@ -92,7 +101,8 @@ const FILTERS = [
 const visibleLines = computed(() =>
   lines.value
     .map((line, index) => ({ line, number: index + 1 }))
-    .filter(({ line }) => filter.value === "ALL" || line.status === filter.value),
+    .filter(({ line }) => filter.value === "ALL" || line.status === filter.value)
+    .filter(({ line }) => lineMatchesSearch(line, search.value)),
 );
 const finalizeReady = computed(() => canReview.value && canFinalize(batch.value, lines.value));
 
@@ -270,6 +280,20 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
         <span class="block text-lg font-semibold tabular-nums" :class="f.tone">{{ counts[f.countKey] }}</span>
       </button>
     </div>
+    <div class="flex overflow-hidden items-center -mt-1 w-full max-w-md rounded-lg border bg-surface-muted border-line focus-within:border-primary">
+      <span class="grid place-items-center w-10 h-10 text-ink-subtle" aria-hidden="true">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+        </svg>
+      </span>
+      <input
+        v-model="search"
+        type="search"
+        placeholder="Search code or name, e.g. LAB 12"
+        aria-label="Search request lines by code or name"
+        class="flex-1 pr-3 h-10 text-sm bg-transparent outline-none"
+      />
+    </div>
     <div class="flex flex-wrap gap-x-4 gap-y-2 items-center -mt-2 text-xs text-ink-subtle">
       <label v-if="canReview && visibleIds.length" class="inline-flex gap-2 items-center font-medium cursor-pointer text-ink">
         <input
@@ -280,9 +304,9 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
         />
         Select all {{ visibleIds.length }} shown
       </label>
-      <span v-if="filter !== 'ALL'">
+      <span v-if="narrowed">
         Showing {{ visibleLines.length }} of {{ counts.total }} lines.
-        <button type="button" class="font-medium text-primary hover:underline" @click="filter = 'ALL'">Show all</button>
+        <button type="button" class="font-medium text-primary hover:underline" @click="showAll">Show all</button>
       </span>
     </div>
 
@@ -344,7 +368,7 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
           <div class="flex flex-wrap gap-2 items-center">
             <span
               class="px-2 py-0.5 text-xs font-semibold rounded-md border"
-              :class="isAdd(line) ? 'bg-primary/10 text-primary border-primary/20' : 'bg-surface-muted text-ink-muted border-line'"
+              :class="isAdd(line) ? 'bg-primary/10 text-primary border-primary/20' : isRemove(line) ? 'bg-error-soft text-error-strong border-error/20' : 'bg-surface-muted text-ink-muted border-line'"
             >
               {{ statusLabel(line.changeType || "UPDATE") }}
             </span>
@@ -362,7 +386,7 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
               <thead>
                 <tr class="text-xs text-left border-b text-ink-subtle border-line">
                   <th scope="col" class="py-1.5 pr-4 font-medium">Field</th>
-                  <th scope="col" class="py-1.5 pr-4 font-medium">{{ isAdd(line) ? "New service" : "Now → requested" }}</th>
+                  <th scope="col" class="py-1.5 pr-4 font-medium">{{ isAdd(line) ? "New service" : isRemove(line) ? "To be removed" : "Now → requested" }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -371,6 +395,9 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
                   <td class="py-1.5 pr-4" :class="d.isPrice ? 'tabular-nums' : ''">
                     <template v-if="isAdd(line)">
                       <span class="font-semibold text-ink">{{ show(d.requested, d.isPrice) }}</span>
+                    </template>
+                    <template v-else-if="isRemove(line)">
+                      <span class="line-through text-ink-subtle">{{ show(d.current, d.isPrice) }}</span>
                     </template>
                     <template v-else-if="d.changed">
                       <span class="line-through text-ink-subtle">{{ show(d.current, d.isPrice) }}</span>
@@ -390,6 +417,10 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
 
           <!-- other values and the decision -->
           <div class="flex flex-col gap-2 text-sm">
+            <p v-if="isRemove(line)" class="px-3 py-2 text-xs rounded-lg bg-error-soft text-error-strong">
+              The provider no longer has this code. Approving removes the service from this contract; its past visits
+              stay as they are. If you reject, the service stays, but visits with it are refused by the provider's system.
+            </p>
             <div>
               <span class="text-xs text-ink-subtle">Category</span>
               <p class="text-ink">
@@ -437,7 +468,7 @@ const show = (v, isPrice) => (isPrice ? formatPrice(v) : v === null || v === und
         This request has no lines.
       </li>
       <li v-else-if="!loading && lines.length && !visibleLines.length" class="py-8 text-sm text-center text-ink-subtle">
-        No lines with this status.
+        {{ search.trim() ? `No lines match “${search.trim()}”${filter !== "ALL" ? " with this status" : ""}.` : "No lines with this status." }}
       </li>
     </ol>
 

@@ -79,9 +79,11 @@
     return counts;
   });
 
-  // Failed families first so problems are visible without scrolling
+  // Only families with errors or warnings are listed (the counts above cover the rest), failed ones first
   const reportFamilies = computed(() =>
-    [...(report.value?.families || [])].sort(
+    (report.value?.families || [])
+      .filter((family) => family.errors?.length || family.warnings?.length)
+      .sort(
       (a, b) => (b.status === "FAILED") - (a.status === "FAILED") || a.rowNumber - b.rowNumber
     )
   );
@@ -851,7 +853,7 @@
                       </p>
                     </div>
 
-                    <ul class="overflow-y-auto space-y-2 max-h-80 custom-scrollbar">
+                    <ul v-if="reportFamilies.length" class="overflow-y-auto space-y-2 max-h-80 custom-scrollbar">
                       <li
                         v-for="family in reportFamilies"
                         :key="family.rowNumber"

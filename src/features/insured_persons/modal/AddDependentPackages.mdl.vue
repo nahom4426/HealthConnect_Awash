@@ -26,7 +26,7 @@ function handleSubmit() {
     return;
   }
   const selected = selectedPackages.value
-    .filter((pkg) => pkg.isSelected && Number(pkg.depSumAssured) > 0)
+    .filter((pkg) => pkg.isSelected && Number(pkg.sumAssured) > 0)
     .filter((pkg) => (pkg.planType || 'Individual_Plan') === 'Individual_Plan');
 
   if (selected.length === 0) {
@@ -47,10 +47,11 @@ function handleSubmit() {
           serviceQuotedUuid: props.data.serviceQuotedUuid || null,
           packageUuid: pkg.packageUuid,
           quotationUuid: props.data.quotationUuid || pkg.quotationUuid || null,
-          sumAssured: 0,
-          depSumAssured: Number(pkg.depSumAssured) || Number(pkg.sumAssured) || 0,
-          depUsedBenefit: Number(pkg.depUsedBenefit) || Number(pkg.used) || 0,
-          usedBenefit: 0,
+          // Individual_Plan: the dependant's own row, so its limit and used are the main fields.
+          sumAssured: Number(pkg.sumAssured) || 0,
+          depSumAssured: 0,
+          depUsedBenefit: 0,
+          usedBenefit: Number(pkg.used) || 0,
           excessUsedBenefit: Number(pkg.excessUsedBenefit) || 0,
           excessAllowed: !!pkg.excessAllowed,
           cupPackageUuid: pkg.cupEnabled ? (pkg.cupPackageUuid || null) : null,

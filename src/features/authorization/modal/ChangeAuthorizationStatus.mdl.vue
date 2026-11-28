@@ -57,7 +57,8 @@ async function fetchPackageBenefits() {
 
 function getPkgLimit(pkg) {
   if (!pkg) return 0;
-  if (dependantUuid.value) {
+  // Individual_Plan: the dependant's own row, its amounts are the main ones (dep* are for shared plans)
+  if (dependantUuid.value && pkg.planType !== 'Individual_Plan') {
     const depSum = Number(pkg.depSumAssured ?? pkg.dependentSumAssured);
     if (Number.isFinite(depSum) && depSum > 0) return depSum;
   }
@@ -67,7 +68,8 @@ function getPkgLimit(pkg) {
 
 function getPkgUsed(pkg) {
   if (!pkg) return 0;
-  if (dependantUuid.value) {
+  // Individual_Plan: the dependant's own row, its amounts are the main ones (dep* are for shared plans)
+  if (dependantUuid.value && pkg.planType !== 'Individual_Plan') {
     const depUsed = Number(pkg.depUsedBenefit ?? pkg.dependentUsed);
     if (Number.isFinite(depUsed) && depUsed > 0) return depUsed;
   }

@@ -188,10 +188,11 @@ function shouldShowDepSumAssuredOnly(pkg) {
 }
 
 function shouldUseDependentMainFields(pkg) {
-  // On dependent screen, both Individual_Plan and Dependent_Shared_Plan use depSumAssured/depUsedBenefit.
+  // On dependent screen only Dependent_Shared_Plan uses depSumAssured/depUsedBenefit; an Individual_Plan
+  // dependant has their own row and shows/edits its sumAssured/used like the insured.
   if (!props.dependantUuid) return false;
   const pt = normalizePlanType(pkg?.planType);
-  return pt === 'Dependent_Shared_Plan' || pt === 'Individual_Plan';
+  return pt === 'Dependent_Shared_Plan';
 }
 
 function displayedSumAssured(pkg) {

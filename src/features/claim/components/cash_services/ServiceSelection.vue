@@ -317,7 +317,8 @@ const selectedPackageRow = computed<any | null>(() => {
 
 function getPackageLimit(p: any): number {
   if (!p) return 0;
-  if (isDependent.value) {
+  // Individual_Plan: the dependant's own row, its amounts are the main ones (dep* are for shared plans)
+  if (isDependent.value && p.planType !== 'Individual_Plan') {
     const depLimit = Number(p.depSumAssured ?? 0);
     if (Number.isFinite(depLimit) && depLimit > 0) return depLimit;
   }
@@ -327,7 +328,8 @@ function getPackageLimit(p: any): number {
 
 function getPackageUsed(p: any): number {
   if (!p) return 0;
-  if (isDependent.value) {
+  // Individual_Plan: the dependant's own row, its amounts are the main ones (dep* are for shared plans)
+  if (isDependent.value && p.planType !== 'Individual_Plan') {
     const depUsed = Number(p.depUsedBenefit ?? 0);
     if (Number.isFinite(depUsed) && depUsed > 0) return depUsed;
   }

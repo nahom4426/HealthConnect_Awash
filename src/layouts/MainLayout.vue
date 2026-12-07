@@ -7,6 +7,8 @@ import { useAuthStore } from "@/stores/auth";
 import { useBreadcrumb } from "@/stores/breadCrumbsStore";
 import navs from "@/config/navs";
 import { routeLoading } from "@/router/loading";
+import { useChangeRequestAlerts } from "@/stores/changeRequestAlerts";
+import { useAuthorizationAlerts } from "@/stores/authorizationAlerts";
 
 const authStore = useAuthStore();
 const breadcrumbs = useBreadcrumb();
@@ -62,6 +64,46 @@ watch(
     mobileOpen.value = false;
   }
 );
+
+/* ---------- Provider change requests waiting for review (menu and contract-list badges) ----------
+ * Only for users who may read them (the endpoint needs Read_eligible_services); others never call it.
+ */
+const changeRequestAlerts = useChangeRequestAlerts();
+const canSeeChangeRequests = computed(() => {
+  const user = authStore.auth?.user;
+  const privileges = [
+    ...(Array.isArray(user?.privileges) ? user.privileges : []),
+    ...(Array.isArray(authStore.user?.authorities) ? authStore.user.authorities : []),
+  ].map((p) => String(p).trim());
+  return (
+    user?.roleName === "Super Admin" ||
+    privileges.includes("All Privileges") ||
+    privileges.includes("ROLE_Read_eligible_services")
+  );
+});
+watch(
+  canSeeChangeRequests,
+  (allowed) => (allowed ? changeRequestAlerts.start() : changeRequestAlerts.stop()),
+  { immediate: true }
+);
+onUnmounted(() => changeRequestAlerts.stop());
+
+// Authorizations waiting for a decision (Authorization menu badge), for users who may see authorizations.
+const authorizationAlerts = useAuthorizationAlerts();
+const canSeeAuthorizations = computed(() => {
+  const user = authStore.auth?.user;
+  const privileges = [
+    ...(Array.isArray(user?.privileges) ? user.privileges : []),
+    ...(Array.isArray(authStore.user?.authorities) ? authStore.user.authorities : []),
+  ].map((p) => String(p).trim());
+  return user?.roleName === "Super Admin" || privileges.includes("All Privileges") || privileges.includes("ROLE_Authorization");
+});
+watch(
+  canSeeAuthorizations,
+  (allowed) => (allowed ? authorizationAlerts.start() : authorizationAlerts.stop()),
+  { immediate: true }
+);
+onUnmounted(() => authorizationAlerts.stop());
 
 /* ---------- Navigation filtered by privileges ---------- */
 const filteredNavs = computed(() => {

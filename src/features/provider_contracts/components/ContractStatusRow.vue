@@ -8,6 +8,7 @@ import { useRouter } from 'vue-router';
 import { approveContractStatus, changeContractStatus } from '../api/contractApi';
 import { toasted } from '@/utils/utils';
 import { usecontracts } from '../store/cotractStore';
+import { useChangeRequestAlerts } from '@/stores/changeRequestAlerts';
 
 const router = useRouter();
 const contractStore = usecontracts();
@@ -132,6 +133,17 @@ function handleViewWithClose(row) {
   props.onView(row);
 }
 
+// Provider change requests waiting for review on this contract (badge next to the name).
+const changeRequestAlerts = useChangeRequestAlerts();
+const waitingRequests = (row) => changeRequestAlerts.countFor(row?.payerProviderContractUuid);
+
+function openChangeRequests(row) {
+  router.push({
+    path: `/active_contract/services/${row.payerProviderContractUuid}/${row.providerUuid}/${encodeURIComponent(row.providerName || '')}`,
+    query: { tab: 'change-requests' },
+  });
+}
+
 function handleServicesWithClose(row) {
   closeAllDropdowns();
   router.push(`/active_contract/services/${row.payerProviderContractUuid}/${row.providerUuid}/${row.providerName}`);
@@ -248,6 +260,18 @@ onUnmounted(() => {
       </div>
       <div v-else-if="key === 'description'" class="max-w-[200px] truncate text-ink-muted" :title="row[key]">
         {{ row[key] || 'No description' }}
+      </div>
+      <div v-else-if="key === 'contractName'" class="flex flex-wrap gap-2 items-center">
+        <span class="text-ink-muted">{{ row[key] || 'N/A' }}</span>
+        <button
+          v-if="waitingRequests(row)"
+          type="button"
+          class="inline-flex gap-1 items-center px-2 py-0.5 text-xs font-semibold text-white bg-red-600 rounded-full hover:bg-red-700"
+          :title="`${waitingRequests(row)} change request${waitingRequests(row) === 1 ? '' : 's'} waiting for review`"
+          @click.stop="openChangeRequests(row)"
+        >
+          {{ waitingRequests(row) }} waiting for review
+        </button>
       </div>
       <div v-else-if="key === 'providerEmail'" class="text-primary cursor-pointer hover:text-primary-hover">
         <a :href="`mailto:${row[key]}`">{{ row[key] }}</a>

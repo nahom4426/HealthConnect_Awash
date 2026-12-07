@@ -9,7 +9,16 @@ const ProviderContractIndex = () => import("@/features/provider_contracts/pages/
 const SuspendedContracts = () => import("@/features/provider_contracts/pages/SuspendedContracts.vue");
 const service = () => import("@/features/provider_contracts/service/pages/sevice.vue");
 const AddInstitutionsForContract = () => import("@/features/provider_contracts/pages/AddInstitutionsForContract.vue");
+const ChangeRequestDetail = () => import("@/features/provider_contracts/change_requests/pages/ChangeRequestDetail.vue");
+const PendingChangeRequests = () => import("@/features/provider_contracts/change_requests/pages/PendingChangeRequests.vue");
 export default [
+	{
+		// Provider change requests waiting for review, across all contracts
+		path: '/change_requests',
+		name: 'Waiting for Review',
+		component: PendingChangeRequests,
+		meta: { requiresAuth: true, permissions: ["Active Contract", "Suspended Contract", "Expired Contracts"], title: 'Waiting for Review' },
+	},
 	{
 		path: '/create_contract',
 		name: 'Create Contract',
@@ -46,7 +55,14 @@ export default [
 				component: ActiveContracts,
 			},
 			{
-				path: 'services/:id/:providerUuid/:providerName',
+				// A provider's change request for this contract; the provider name comes in ?providerName
+				path: 'services/:id/:providerUuid/change-requests/:batchUuid',
+				name: 'Provider Contract Change Request',
+				component: ChangeRequestDetail,
+				meta: { title: 'Provider Change Request' },
+			},
+			{
+				path: 'services/:id/:providerUuid/:providerName?',
 				name: 'Provider Contract Services',
 				component: service,
 				props: true,

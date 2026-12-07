@@ -4,6 +4,7 @@ import Form from "@/components/new_form_builder/Form.vue";
 import Input from "@/components/new_form_elements/Input.vue";
 import Textarea from "@/components/new_form_elements/Textarea.vue";
 import Select from "@/components/new_form_elements/Select.vue";
+import { computed } from "vue";
 
 
 const props = defineProps({
@@ -16,6 +17,11 @@ const props = defineProps({
 const statusOptions = [
   ['ACTIVE', 'INACTIVE'] // or ['ACTIVE', 'INACTIVE']
 ];
+
+// A service with a hub id came from the provider: its code, name and details change only through the
+// provider's change requests, so only the price is edited here. A service added on the payer (no hub id)
+// can be fully edited; its code must not be on the contract already (checked by the server).
+const readonly = computed(() => !!props.services?.serviceId);
 </script>
 
 <template>
@@ -27,18 +33,18 @@ const statusOptions = [
   >
     <!-- First Column -->
     <div class="space-y-6">
-        <div>
+      <div v-if="props.services?.serviceId">
         <Input
           name="serviceId"
-          validation="required|min:3"
-          label="Service Id"
+          label="Service Id (from the provider)"
           :value="props.services?.serviceId || ''"
-          :attributes="{
-            
-            placeholder: 'e.g. M-BET-2853',
-          }"
+          :attributes="{ readonly: true }"
         />
       </div>
+      <p v-if="readonly" class="text-xs text-ink-subtle">
+        This service comes from the provider: only the price can be changed here. Code and name change through the
+        provider's change request.
+      </p>
       <div>
         <Input
           name="item"
@@ -46,7 +52,7 @@ const statusOptions = [
           label="Service Name"
           :value="props.services?.item || ''"
           :attributes="{
-            readonly,
+            readonly: readonly,
             placeholder: 'e.g. X-Ray Scan',
           }"
         />
@@ -55,11 +61,11 @@ const statusOptions = [
       <div class="grid grid-cols-2 gap-4">
         <Input
           name="itemCode"
-          validation="required|alpha_dash"
+          validation="required|max:20"
           label="Item Code"
           :value="props.services?.itemCode || ''"
           :attributes="{
-            readonly,
+            readonly: readonly,
             placeholder: 'e.g. XR-100',
           }"
         />
@@ -91,7 +97,7 @@ const statusOptions = [
           label="Category"
           :value="props.services?.category || ''"
           :attributes="{
-            readonly,
+            readonly: readonly,
             placeholder: 'e.g. Radiology',
           }"
         />
@@ -102,7 +108,7 @@ const statusOptions = [
           label="Sub Category"
           :value="props.services?.subCategory || ''"
           :attributes="{
-            readonly,
+            readonly: readonly,
             placeholder: 'e.g. Diagnostic',
           }"
         />
@@ -117,7 +123,7 @@ const statusOptions = [
           validation="max:500"
           :value="props.services?.description || ''"
           :attributes="{
-            readonly,
+            readonly: readonly,
             placeholder: 'Enter detailed description (max 500 chars)',
             rows: 4
           }"

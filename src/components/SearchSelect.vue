@@ -3,6 +3,7 @@
  * Async search-and-select (combobox).
  * Calls `searchCb` with pagination params as the user types and shows results;
  * picking one sets the model to `result[option.label]` and calls `selectCb(result)`.
+ * Optional `option.description` names a field shown as the second line of each result.
  * Custom result rendering: #searchResult="{ result, onSelect }".
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
@@ -268,8 +269,11 @@ const activeDescendant = computed(() =>
             </span>
             <span class="flex-1 min-w-0">
               <span class="block text-sm font-medium truncate text-ink">{{ result[option.label] }}</span>
-              <span v-if="result.email || result.telephone" class="block text-xs truncate text-ink-subtle">
-                {{ result.email || result.telephone }}
+              <span
+                v-if="(option.description && result[option.description]) || result.email || result.telephone"
+                class="block text-xs truncate text-ink-subtle"
+              >
+                {{ (option.description && result[option.description]) || result.email || result.telephone }}
               </span>
             </span>
           </div>

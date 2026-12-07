@@ -20,10 +20,6 @@ const props = defineProps({
   data: Object
 });
 
-function dependentSumAssured(pkg) {
-  return Number(pkg.depSumAssured) || Number(pkg.sumAssured) || 0;
-}
-
 function handleSubmit() {
   if (apiRequest.pending.value) return;
 
@@ -34,8 +30,7 @@ function handleSubmit() {
   const individual = selectedPackages.value
     .filter((pkg) => pkg.isSelected)
     .filter((pkg) => (pkg.planType || 'Individual_Plan') === 'Individual_Plan');
-  // Same amount the payload sends: depSumAssured, or sumAssured when only that came back
-  const selected = individual.filter((pkg) => dependentSumAssured(pkg) > 0);
+  const selected = individual.filter((pkg) => Number(pkg.sumAssured) > 0);
 
   if (individual.length === 0) {
     toasted(false, "", "Only Individual Plan packages can be saved for dependents");
@@ -59,10 +54,11 @@ function handleSubmit() {
           serviceQuotedUuid: props.data.serviceQuotedUuid || null,
           packageUuid: pkg.packageUuid,
           quotationUuid: props.data.quotationUuid || pkg.quotationUuid || null,
-          sumAssured: 0,
-          depSumAssured: dependentSumAssured(pkg),
-          depUsedBenefit: Number(pkg.depUsedBenefit) || Number(pkg.used) || 0,
-          usedBenefit: 0,
+          // Individual_Plan: the dependant's own row, so its limit and used are the main fields.
+          sumAssured: Number(pkg.sumAssured) || 0,
+          depSumAssured: 0,
+          depUsedBenefit: 0,
+          usedBenefit: Number(pkg.used) || 0,
           excessUsedBenefit: Number(pkg.excessUsedBenefit) || 0,
           excessAllowed: !!pkg.excessAllowed,
           cupPackageUuid: pkg.cupEnabled ? (pkg.cupPackageUuid || null) : null,

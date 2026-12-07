@@ -41,33 +41,36 @@ watchEffect(() => {
 });
 
 function updateServiceHandler({ values }) {
-  // Prepare payload with only the price and required identifiers
+  // A service from the provider (hub id): only the price changes, the rest is sent as stored.
+  // A service added on the payer: every field can be changed (the server refuses a code already on the contract).
+  const fromHub = !!service.value.serviceId;
+  const pick = (field) => (fromHub ? service.value[field] : values[field] ?? service.value[field]) || '';
   const payload = {
-  itemCode: service.value.itemCode || '',
-  item: service.value.item || '',
-  subCategory: service.value.subCategory || '',
-  category: service.value.category || '',
-  price: values.price || 0,
-  payerProviderContractUuid: service.value.payerProviderContractUuid || route.params.id  || '',
-  status: service.value.status || 'ACTIVE',
-  description: service.value.description || '',
-  itemID: service.value.serviceId || '',
-};
+    itemCode: pick('itemCode'),
+    item: pick('item'),
+    subCategory: pick('subCategory'),
+    category: pick('category'),
+    price: values.price || 0,
+    payerProviderContractUuid: service.value.payerProviderContractUuid || route.params.id || '',
+    status: service.value.status || 'ACTIVE',
+    description: pick('description'),
+  };
 
 
   req.send(
     () => updateService(service.value.eligibleServiceUuid, payload),
     (res) => {
       toasted(res.success, 
-        "Service price updated successfully", 
+        "Service updated successfully",
         res.error || "Failed to update service price"
       );
       
       if (res.success) {
         // Update the store with new price
-        serviceStore.update(service.value.eligibleServiceUuid, { 
-          ...service.value, 
-          price: values.price 
+        serviceStore.update(service.value.eligibleServiceUuid, {
+          ...service.value,
+          ...(res.data || {}),
+          price: values.price,
         });
         closeModal();
       }

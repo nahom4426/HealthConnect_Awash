@@ -75,7 +75,11 @@ export async function responseHandler<T>(
       }
 
       // Non-validation server error
-      const errMsg = (typeof data === "object" ? (data?.message || data?.detail || data?.title) : undefined) || error.message || "Request failed";
+      // Some endpoints answer with a plain-text body (e.g. "Rejection reason is required"); show it as is,
+      // but not HTML error pages from a proxy.
+      const textMsg =
+        typeof data === "string" && data.trim() && !data.trim().startsWith("<") && data.length <= 500 ? data.trim() : undefined;
+      const errMsg = (typeof data === "object" ? (data?.message || data?.detail || data?.title) : textMsg) || error.message || "Request failed";
       toasted(false, "", errMsg);
       return {
         success: false,

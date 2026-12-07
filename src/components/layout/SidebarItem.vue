@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
+import { useChangeRequestAlerts } from "@/stores/changeRequestAlerts";
+import { useAuthorizationAlerts } from "@/stores/authorizationAlerts";
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -36,6 +38,27 @@ function toggleGroup() {
 }
 
 const panelId = `nav-group-${Math.random().toString(36).slice(2, 9)}`;
+
+// Count badge from navs.js `badge`:
+//   { kind: "changeRequests", contractStatuses? }  provider change requests waiting for review
+//   { kind: "authorizations" }                      authorizations requested and not decided yet
+const changeRequestAlerts = useChangeRequestAlerts();
+const authorizationAlerts = useAuthorizationAlerts();
+const badgeCount = computed(() => {
+  const badge = props.item.badge;
+  if (badge?.kind === "authorizations") return authorizationAlerts.requested;
+  if (badge?.kind !== "changeRequests") return 0;
+  return badge.contractStatuses?.length
+    ? changeRequestAlerts.countForStatuses(badge.contractStatuses)
+    : changeRequestAlerts.total;
+});
+const badgeText = computed(() => (badgeCount.value > 99 ? "99+" : String(badgeCount.value)));
+const badgeLabel = computed(() => {
+  const n = badgeCount.value;
+  return props.item.badge?.kind === "authorizations"
+    ? `${n} authorization request${n === 1 ? "" : "s"} waiting for a decision`
+    : `${n} change request${n === 1 ? "" : "s"} waiting for review`;
+});
 </script>
 
 <template>
@@ -51,9 +74,13 @@ const panelId = `nav-group-${Math.random().toString(36).slice(2, 9)}`;
         :title="collapsed ? item.name : undefined"
         @click="toggleGroup"
       >
-        <span class="nav-icon" aria-hidden="true" v-html="item.icon" />
+        <span class="relative nav-icon" aria-hidden="true">
+          <span class="contents" v-html="item.icon" />
+          <span v-if="badgeCount && collapsed" class="nav-badge-dot" />
+        </span>
         <template v-if="!collapsed">
           <span class="flex-1 text-left truncate">{{ item.name }}</span>
+          <span v-if="badgeCount" class="nav-badge" role="status" :aria-label="badgeLabel" :title="badgeLabel">{{ badgeText }}</span>
           <svg
             class="w-4 h-4 transition-transform duration-200 shrink-0 text-ink-subtle"
             :class="{ 'rotate-90': open }"
@@ -96,9 +123,13 @@ const panelId = `nav-group-${Math.random().toString(36).slice(2, 9)}`;
       :title="collapsed ? item.name : undefined"
       @click="emit('navigate')"
     >
-      <span v-if="depth === 0" class="nav-icon" aria-hidden="true" v-html="item.icon" />
-      <span v-if="!collapsed" class="truncate">{{ item.name }}</span>
+      <span v-if="depth === 0" class="relative nav-icon" aria-hidden="true">
+        <span class="contents" v-html="item.icon" />
+        <span v-if="badgeCount && collapsed" class="nav-badge-dot" />
+      </span>
+      <span v-if="!collapsed" class="flex-1 truncate">{{ item.name }}</span>
       <span v-else class="sr-only">{{ item.name }}</span>
+      <span v-if="badgeCount && !collapsed" class="nav-badge" role="status" :aria-label="badgeLabel" :title="badgeLabel">{{ badgeText }}</span>
     </RouterLink>
   </li>
 </template>
@@ -152,6 +183,34 @@ const panelId = `nav-group-${Math.random().toString(36).slice(2, 9)}`;
 .nav-icon svg {
   width: 1.125rem;
   height: 1.125rem;
+}
+
+/* "Waiting for review" count (provider change requests) */
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 9999px;
+  background-color: rgb(220 38 38);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.nav-badge-dot {
+  position: absolute;
+  top: -0.125rem;
+  right: -0.125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background-color: rgb(220 38 38);
+  box-shadow: 0 0 0 2px rgb(var(--surface, 255 255 255));
 }
 
 /* Animated expand/collapse without measuring heights */

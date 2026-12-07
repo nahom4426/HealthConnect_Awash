@@ -52,7 +52,8 @@ const contractUuidFromContext = computed(
 );
 
 function isDependentPkg(pkg) {
-  return !!dependentUuid.value;
+  // Individual_Plan: the dependant's own row, its amounts are the main ones (dep* are for shared plans)
+  return !!dependentUuid.value && pkg?.planType !== 'Individual_Plan';
 }
 
 function getPackageLimit(pkg) {

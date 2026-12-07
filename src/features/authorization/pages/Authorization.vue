@@ -9,8 +9,22 @@ import SearchSelect from "@/components/SearchSelect.vue";
 import { getActiveContract } from "@/features/provider_contracts/api/contractApi.js";
 import { getIssuedContracts } from "@/features/underwriting/api/underwritingApi.js";
 import { searchInsuredByInstitution } from "@/features/insured_persons/api1/insuredPersonsApi";
+import { useAuthorizationAlerts } from "@/stores/authorizationAlerts";
 
 const showFilters = ref(false);
+
+// Requests not decided yet: the banner offers to list only those; the count is shared with the menu badge.
+const authorizationAlerts = useAuthorizationAlerts();
+authorizationAlerts.refresh();
+const statusFilter = ref("");
+const statusOptions = [
+  { value: "", label: "All statuses" },
+  { value: "REQUESTED", label: "Requested (waiting for a decision)" },
+  { value: "APPROVED", label: "Approved" },
+  { value: "REJECTED", label: "Rejected" },
+  { value: "CANCELLED", label: "Cancelled" },
+  { value: "EXPIRED", label: "Expired" },
+];
 
 const selected = reactive({
   contractUuid: null,
@@ -26,6 +40,7 @@ const filters = computed(() => {
     policyUuid: selected.policyUuid || undefined,
     insuredUuid: selected.insuredUuid || undefined,
     dependantUuid: selected.dependantUuid || undefined,
+    status: statusFilter.value || undefined,
   };
 });
 
@@ -53,6 +68,7 @@ function clearFilters() {
    selected.institutionUuid = null;
   selected.insuredUuid = null;
   selected.dependantUuid = null;
+  statusFilter.value = "";
 }
 </script>
 
@@ -71,6 +87,16 @@ function clearFilters() {
     <template #default="{ search }">
       <div v-if="showFilters" class="p-4 bg-white rounded-xl border border-line">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div class="flex flex-col gap-1">
+            <label for="authorization-status-filter" class="text-sm text-ink-muted">Status</label>
+            <select
+              id="authorization-status-filter"
+              v-model="statusFilter"
+              class="px-3 h-10 text-sm bg-white rounded-lg border border-line"
+            >
+              <option v-for="o in statusOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+          </div>
           <div class="flex flex-col gap-1">
             <label class="text-sm text-ink-muted">Provider Contract</label>
             <SearchSelect
@@ -239,6 +265,36 @@ function clearFilters() {
             Clear
           </button>
         </div>
+      </div>
+
+      <div
+        v-if="authorizationAlerts.requested > 0 || statusFilter === 'REQUESTED'"
+        class="flex flex-wrap gap-3 justify-between items-center px-4 py-3 rounded-xl border bg-warning-soft border-warning/30"
+        role="status"
+      >
+        <p class="text-sm font-medium text-warning-strong">
+          <template v-if="authorizationAlerts.requested > 0">
+            {{ authorizationAlerts.requested }} authorization request{{ authorizationAlerts.requested === 1 ? " is" : "s are" }}
+            waiting for a decision.
+          </template>
+          <template v-else>No authorization request is waiting for a decision.</template>
+        </p>
+        <button
+          v-if="statusFilter !== 'REQUESTED'"
+          type="button"
+          class="px-3 py-1.5 text-sm font-semibold rounded-lg border bg-white text-warning-strong border-warning/30 hover:bg-warning-soft"
+          @click="statusFilter = 'REQUESTED'"
+        >
+          Show only these
+        </button>
+        <button
+          v-else
+          type="button"
+          class="px-3 py-1.5 text-sm font-semibold rounded-lg border bg-white text-ink-muted border-line hover:bg-surface-muted"
+          @click="statusFilter = ''"
+        >
+          Show all
+        </button>
       </div>
 
       <AuthorizationDataProvider :search="search" :filters="filters" v-slot="{ pending, authorizations }">

@@ -1632,10 +1632,10 @@ function startNextPerson() {
                   </template>
                   <template #actions="{ row }">
                     <div class="flex gap-2 items-center">
-                      <button type="button" class="p-1 rounded text-primary hover:bg-primary/5" title="Edit" @click="editItem(row)">
+                      <button type="button" class="inline-flex justify-center items-center w-8 h-8 rounded-lg border transition-colors text-primary bg-primary/5 border-primary/15 hover:bg-primary/10" title="Edit" @click="editItem(row)">
                         <span class="inline-flex w-4 h-4" v-html="icons.edit"></span>
                       </button>
-                      <button type="button" class="p-1 rounded text-error hover:bg-error-soft" title="Remove" @click="removeItem(row)">
+                      <button type="button" class="inline-flex justify-center items-center w-8 h-8 rounded-lg border transition-colors text-error bg-error-soft border-error/15 hover:bg-error/10" title="Remove" @click="removeItem(row)">
                         <span class="inline-flex w-5 h-5" v-html="icons.delete"></span>
                       </button>
                     </div>

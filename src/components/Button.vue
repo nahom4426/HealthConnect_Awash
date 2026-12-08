@@ -2,6 +2,8 @@
 import icons from "@/utils/icons";
 import { type PropType, computed, useAttrs, useSlots } from "vue";
 
+defineOptions({ inheritAttrs: false });
+
 const attrs = useAttrs();
 const slots = useSlots();
 
@@ -22,7 +24,8 @@ const props = defineProps({
     type: String as PropType<
       "primary" | "secondary" | "ghost" | "outline" | "destructive" | "success" | "link" | "elevated"
     >,
-    default: "primary",
+    // No default: when unset, the legacy 'type' prop picks the style
+    default: undefined,
   },
   // Legacy 'type' prop support for backward compatibility
   type: {
@@ -46,15 +49,18 @@ const props = defineProps({
 
 const nativeButtonType = computed(() => {
   const fromHtmlType = (attrs as any)?.["html-type"] || (attrs as any)?.htmlType;
-  const fromType = (attrs as any)?.type;
+  // Native type comes only from html-type; 'type' is the legacy style prop (unchanged behaviour)
   if (fromHtmlType) return fromHtmlType;
-  if (fromType && ["submit", "reset", "button"].includes(fromType)) return fromType;
   return "button";
 });
 
+// type="button"/"submit"/"reset" is the native type, not a style
+const NATIVE_TYPES = ["button", "submit", "reset"];
+
 // Resolve variant from new 'variant' prop or legacy 'type' prop
 const resolvedVariant = computed(() => {
-  const v = props.variant || props.type || "primary";
+  const legacy = props.type && !NATIVE_TYPES.includes(props.type as string) ? props.type : undefined;
+  const v = props.variant || legacy || "primary";
   // Map legacy names
   if (v === "danger") return "destructive";
   if (v === "edge-primary") return "outline";
@@ -112,6 +118,63 @@ const variantClasses = computed(() => {
   return variants[resolvedVariant.value] || variants.primary;
 });
 
+// The caller's class, flattened to a list (string, array or object syntax)
+function flattenClass(value: any): string[] {
+  if (!value) return [];
+  if (typeof value === "string") return value.split(/\s+/).filter(Boolean);
+  if (Array.isArray(value)) return value.flatMap(flattenClass);
+  if (typeof value === "object") return Object.keys(value).filter((k) => value[k]).flatMap(flattenClass);
+  return [];
+}
+
+const callerClasses = computed(() => flattenClass((attrs as any).class));
+
+const TEXT_NON_COLOR = /^text-(xs|sm|base|lg|xl|\dxl|left|center|right|justify|start|end|wrap|nowrap|ellipsis|clip|balance|pretty)$/;
+
+// Which colour group a class belongs to (per modifier), or null when it isn't a colour
+function colorGroup(cls: string): string | null {
+  const parts = cls.replace(/^!/, "").split(":");
+  const base = parts.pop() as string;
+  const mods = parts.join(":");
+  if (/^bg-(?!opacity|clip|fixed|local|scroll|repeat|no-repeat|cover|contain|center|top|bottom|left|right|gradient|none|origin)/.test(base)) return `${mods}|bg`;
+  if (base.startsWith("text-") && !TEXT_NON_COLOR.test(base) && !/^text-\[\d/.test(base)) return `${mods}|text`;
+  if (/^border-(?!\d|0|x|y|t|b|l|r|s|e|solid|dashed|dotted|double|none|collapse|separate|spacing)/.test(base)) return `${mods}|border`;
+  if (base === "border" || /^border-(\d|x|y|t|b|l|r)/.test(base)) return `${mods}|border-width`;
+  if (base.startsWith("shadow")) return `${mods}|shadow`;
+  return null;
+}
+
+// Variant classes minus any colour the caller sets itself, so the caller's colours win
+const mergedVariantClasses = computed(() => {
+  const callerGroups = new Set(callerClasses.value.map(colorGroup).filter(Boolean));
+  if (!callerGroups.size) return variantClasses.value;
+  // A caller background replaces the variant's hover background too
+  const callerSetsBg = callerGroups.has("|bg");
+  // A coloured (non-white) caller text with no caller background would sit on the filled
+  // variant colour (e.g. green on brown): drop the fill and use a light hover instead
+  const callerTextOnly =
+    !callerSetsBg &&
+    callerClasses.value.some((c) => colorGroup(c) === "|text" && !/text-white$/.test(c));
+  const kept = variantClasses.value
+    .split(/\s+/)
+    .filter((cls) => {
+      const g = colorGroup(cls);
+      if (!g) return true;
+      if (callerGroups.has(g)) return false;
+      if ((callerSetsBg || callerTextOnly) && g === "hover|bg") return false;
+      if (callerTextOnly && (g === "|bg" || g === "|shadow" || g === "hover|shadow")) return false;
+      return true;
+    });
+  if (callerTextOnly) kept.push("bg-transparent", "hover:bg-surface-muted");
+  return kept.join(" ");
+});
+
+// Everything except class goes straight onto the <button>
+const passthroughAttrs = computed(() => {
+  const { class: _class, ...rest } = attrs as any;
+  return rest;
+});
+
 // Rounded classes
 const roundedClasses = computed(() => {
   const r: Record<string, string> = {
@@ -134,21 +197,23 @@ const buttonClasses = computed(() => {
     "active:scale-[0.97]",
     // Size
     sizeClasses.value,
-    // Variant
-    variantClasses.value,
+    // Variant (colours the caller sets itself are left out)
+    mergedVariantClasses.value,
     // Rounded
     roundedClasses.value,
     // Full width
     props.fullWidth ? "w-full" : "",
     // Disabled
     (props.disabled || props.pending) ? "opacity-50 pointer-events-none cursor-not-allowed" : "cursor-pointer",
+    // Caller's own classes last
+    (attrs as any).class,
   ];
 });
 </script>
 
 <template>
   <button
-    v-bind="attrs"
+    v-bind="passthroughAttrs"
     :type="nativeButtonType"
     :class="buttonClasses"
     :disabled="disabled || pending"

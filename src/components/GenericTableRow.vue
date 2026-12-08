@@ -41,6 +41,9 @@ const props = defineProps({
 
 const emit = defineEmits(["row"]);
 
+const hasHead = (name: string) =>
+  (props.headKeys || []).some((head) => String(head).toLowerCase() === name);
+
 // Helper to get nested property value
 const getNestedValue = (obj: any, path: string) => {
   return path.split('.').reduce((current, key) => current?.[key], obj);
@@ -99,6 +102,16 @@ const formatCellValue = (value: any): string => {
         <span v-else>
           {{ formatCellValue(getNestedValue(row, key)) }}
         </span>
+      </td>
+
+      <!-- Actions / reason columns: drawn when the table has that header -->
+      <td v-if="hasHead('actions')" class="px-4 py-2 whitespace-nowrap">
+        <div class="flex gap-1.5 items-center">
+          <slot name="actions" :row="row" />
+        </div>
+      </td>
+      <td v-if="hasHead('reason')" class="px-4 py-2.5 text-sm text-ink-muted">
+        <slot name="reason" :row="row" />
       </td>
 
       <!-- Last column slot -->

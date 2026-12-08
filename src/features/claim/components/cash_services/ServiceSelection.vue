@@ -1390,7 +1390,7 @@ async function submit(action: "add" | "generate" = "add") {
                       type="button"
                       @click="editItemByRow(row)"
                       :disabled="row?.deleted"
-                      class="p-1 text-primary rounded hover:bg-primary/5 disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="inline-flex justify-center items-center w-8 h-8 rounded-lg border transition-colors text-primary bg-primary/5 border-primary/15 hover:bg-primary/10 disabled:opacity-50 disabled:cursor-not-allowed"
                       title="Edit"
                     >
                       <span class="inline-flex w-4 h-4" v-html="icons.edit"></span>
@@ -1399,7 +1399,7 @@ async function submit(action: "add" | "generate" = "add") {
                       v-if="!row?.deleted"
                       type="button"
                       @click="removeItemByRow(row)"
-                      class="p-1 text-error rounded hover:bg-error-soft"
+                      class="inline-flex justify-center items-center w-8 h-8 rounded-lg border transition-colors text-error bg-error-soft border-error/15 hover:bg-error/10"
                       title="Remove"
                     >
                       <span class="inline-flex w-5 h-5" v-html="icons.delete"></span>
@@ -1408,7 +1408,7 @@ async function submit(action: "add" | "generate" = "add") {
                       v-else
                       type="button"
                       @click="restoreItemByRow(row)"
-                      class="p-1 text-success rounded hover:bg-success-soft"
+                      class="inline-flex items-center px-2.5 h-8 text-xs font-semibold rounded-lg border transition-colors text-success-strong bg-success-soft border-success/20 hover:bg-success/10"
                       title="Restore"
                     >
                       Restore

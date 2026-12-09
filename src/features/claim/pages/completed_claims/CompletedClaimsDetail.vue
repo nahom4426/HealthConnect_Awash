@@ -16,11 +16,13 @@ import { useClaimByInstitutionBatch } from '../../store/claimByInstitutionBatchS
 import CheckProvidedItemsMdl from '../../modal/checkProvidedItems.mdl.vue';
 import ClaimDetailTableRow from '../../components/ClaimDetailTableRow.vue';
 import { getInstitutionContracts } from '@/features/underwriting/api/underwritingApi';
-import { buildProcessingSheet, pickContract, exportProcessingSheetExcel, exportProcessingSheetPdf } from '../../utils/claimProcessingSheet';
+import { buildProcessingSheet, pickContract, exportProcessingSheetExcel, exportProcessingSheetPdf, printProcessingSheet, sheetSummary, shortPersonName, money } from '../../utils/claimProcessingSheet';
+import { useAuthStore } from '@/stores/auth';
 import icons from "@/utils/icons";
 
 const router = useRouter();
 const route = useRoute();
+const authStore = useAuthStore();
 
 // Get institution name from multiple sources with priority
 const institutionName = computed(() => {
@@ -81,8 +83,6 @@ function formatDate(dateString) {
 }
 
 // ─── Export: Medical Claim Processing Sheet (Excel + PDF, Nyala's sample format) ───
-const exportingExcel = ref(false);
-const exportingPdf = ref(false);
 
 function unwrapList(res) {
   const raw = res?.data ?? res;
@@ -105,12 +105,37 @@ async function loadContract(claims) {
   const institutionUuid = claims?.[0]?.institutionUuid;
   if (!institutionUuid) return (contractCache = null);
   try {
-    const res = await getInstitutionContracts(institutionUuid, { page: 1, limit: 100 });
-    contractCache = pickContract(unwrapList(res), claims);
+    // The endpoint requires a status; the claim's contract may since have expired, so try each in turn
+    const wanted = { contractUuid: route.query.contractUuid, policyNumber: route.query.policyNumber };
+    contractCache = null;
+    for (const status of ['ACTIVE', 'EXPIRED', 'RENEWED', 'PENDING']) {
+      try {
+        const res = await getInstitutionContracts(institutionUuid, { status, page: 1, limit: 100 });
+        const found = pickContract(unwrapList(res), claims, wanted);
+        if (found) {
+          contractCache = found;
+          break;
+        }
+      } catch {
+        // try the next status
+      }
+    }
   } catch {
     contractCache = null;
   }
   return contractCache;
+}
+
+// Ref./Inv. no.: the services' invoice (record) numbers, each once
+function invoiceNumbers(claims) {
+  const seen = new Map();
+  for (const c of claims) {
+    for (const part of String(c?.invoiceNumber || c?.recordNumber || '').split(',')) {
+      const v = part.trim();
+      if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+    }
+  }
+  return [...seen.values()].join(', ');
 }
 
 async function buildSheet() {
@@ -122,46 +147,89 @@ async function buildSheet() {
     institutionName: claims[0]?.institutionName || institutionName.value,
     providerName: claims[0]?.providerName,
     contract,
-    claimNo: route.query.batchCode || claims[0]?.claimBatchCode || claims[0]?.batchCode || batchCode || '',
+    claimNo: route.query.claimNumber || claims[0]?.claimNumber || route.query.batchCode || claims[0]?.batchCode || batchCode || '',
+    policyNo: route.query.policyNumber || claims[0]?.policyNumber || '',
+    refNo: invoiceNumbers(claims),
     expenseType: serviceType === 'CASH' ? 'Cash' : 'Credit',
     claimDate: route.query.claimFromDate || claims[0]?.claimFromDate,
+    preparedBy: shortPersonName(authStore.auth?.user),
   });
 }
 
 function sheetFileName(sheet) {
-  const claimNo = sheet.info.find(([label]) => label === 'CLAIM NO.')?.[1];
-  const provider = sheet.info.find(([label]) => label.startsWith('SERVICE PROVIDER'))?.[1];
-  return ['Claim_Processing_Sheet', claimNo || provider || claimUuid]
+  return ['Claim_Processing_Sheet', sheet.claimNo || sheet.providerName || claimUuid]
     .join('_')
     .replace(/[^\w.-]+/g, '_');
 }
 
-async function exportExcel() {
-  if (exportingExcel.value) return;
-  exportingExcel.value = true;
+// ── Processing sheet dialog: fill in rejected bills etc., then print / PDF / Excel ──
+const sheetDraft = ref(null);
+const sheetOpen = ref(false);
+const loadingSheet = ref(false);
+const sheetBusy = ref('');
+const sheetSummaryNow = computed(() => (sheetDraft.value ? sheetSummary(sheetDraft.value) : null));
+const claimantNames = computed(() => {
+  const s = sheetDraft.value;
+  if (!s) return [];
+  return [...new Set(s.accepted.flatMap((x) => [x.claimant, x.employee]).filter((n) => n && n !== '-'))];
+});
+
+async function openProcessingSheet() {
+  if (loadingSheet.value) return;
+  // Re-opening keeps what was typed for this claim
+  if (sheetDraft.value) {
+    sheetOpen.value = true;
+    return;
+  }
+  loadingSheet.value = true;
   try {
-    const sheet = await buildSheet();
-    await exportProcessingSheetExcel(sheet, sheetFileName(sheet));
+    sheetDraft.value = await buildSheet();
+    sheetOpen.value = true;
   } catch (e) {
-    toasted(false, '', e?.message || 'Could not export Excel');
+    toasted(false, '', e?.message || 'Could not prepare the processing sheet');
   } finally {
-    exportingExcel.value = false;
+    loadingSheet.value = false;
   }
 }
 
-async function exportPdf() {
-  if (exportingPdf.value) return;
-  exportingPdf.value = true;
-  try {
-    const sheet = await buildSheet();
-    await exportProcessingSheetPdf(sheet, sheetFileName(sheet));
-  } catch (e) {
-    toasted(false, '', e?.message || 'Could not export PDF');
-  } finally {
-    exportingPdf.value = false;
-  }
+async function resetProcessingSheet() {
+  contractCache = undefined;
+  sheetDraft.value = null;
+  await openProcessingSheet();
 }
 
+function addRejectedBill() {
+  sheetDraft.value.rejected.push({ name: '', amount: null, reason: '' });
+}
+
+function removeRejectedBill(i) {
+  sheetDraft.value.rejected.splice(i, 1);
+}
+
+function invalidRejectedBill() {
+  return sheetDraft.value.rejected.find(
+    (x) => (x.name || x.reason || x.amount) && (!String(x.name || '').trim() || !(Number(x.amount) > 0))
+  );
+}
+
+async function runSheetAction(kind) {
+  if (sheetBusy.value || !sheetDraft.value) return;
+  if (invalidRejectedBill()) {
+    toasted(false, '', 'Each rejected bill needs a claimant name and an amount');
+    return;
+  }
+  sheetBusy.value = kind;
+  try {
+    const sheet = sheetDraft.value;
+    if (kind === 'print') await printProcessingSheet(sheet);
+    else if (kind === 'pdf') await exportProcessingSheetPdf(sheet, sheetFileName(sheet));
+    else await exportProcessingSheetExcel(sheet, sheetFileName(sheet));
+  } catch (e) {
+    toasted(false, '', e?.message || 'Could not create the processing sheet');
+  } finally {
+    sheetBusy.value = '';
+  }
+}
 // show Process Claim button only if there is NO pending serviceClaimStatus in table
 const canProcessWholeClaim = computed(() => {
   const rows = store.claims || [];
@@ -325,29 +393,17 @@ const totals = computed(() => {
 
     <template #more>
       <div class="flex gap-3 items-center ml-auto">
-        <!-- Export Buttons -->
+        <!-- Medical Claim Processing Sheet: fill in rejected bills, then print / PDF / Excel -->
         <Button
-          @click="exportExcel"
-          :pending="exportingExcel"
-          type="elevated"
-          size="sm"
-          class="flex gap-2 items-center text-white bg-gradient-to-r from-success to-success hover:from-success hover:to-success-strong shadow-emerald-200"
-        >
-          <div v-html="icons.documentArrowDown" class="w-4 h-4"></div>
-          Export Excel
-        </Button>
-        
-        <Button
-          @click="exportPdf"
-          :pending="exportingPdf"
+          @click="openProcessingSheet"
+          :pending="loadingSheet"
           type="elevated"
           size="sm"
           class="flex gap-2 items-center text-white bg-gradient-to-r from-error to-error hover:from-error hover:to-error-strong shadow-rose-200"
         >
           <div v-html="icons.documentPdf" class="w-4 h-4"></div>
-          Export PDF
+          Processing Sheet
         </Button>
-
         <Button
           @click="openSettlePayment"
           type="elevated"
@@ -514,6 +570,169 @@ const totals = computed(() => {
       :isServiceClaimCompleted="modalRow?.serviceClaimStatus === 'CHECKED' || modalRow?.serviceClaimStatus === 'PROCESSED' || modalRow?.serviceClaimStatus === 'COMPLETED'"
       @close="showItemsModal = false"
     />
+    <Teleport to="body">
+      <div
+        v-if="sheetOpen && sheetDraft"
+        class="flex fixed inset-0 z-[60] justify-center items-start p-4 overflow-y-auto bg-black/40"
+        @click.self="sheetOpen = false"
+      >
+        <div class="my-6 w-full max-w-4xl bg-white rounded-xl shadow-2xl">
+          <div class="flex justify-between items-center px-6 py-4 border-b border-line">
+            <div>
+              <h2 class="text-lg font-semibold text-ink">Medical Claim Processing Sheet</h2>
+              <p class="text-xs text-ink-muted">Check the details, add any rejected bills, then print or download.</p>
+            </div>
+            <button class="p-1.5 rounded-lg text-ink-muted hover:bg-surface-muted" title="Close" @click="sheetOpen = false">✕</button>
+          </div>
+
+          <div class="px-6 py-5 space-y-6">
+            <!-- Header details -->
+            <section class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Insured company</span>
+                <input v-model="sheetDraft.institutionName" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Period of insurance</span>
+                <input v-model="sheetDraft.period" placeholder="01/01/2026 - 31/12/2026" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Service provider</span>
+                <input v-model="sheetDraft.providerName" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Month</span>
+                <input v-model="sheetDraft.month" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Policy no.</span>
+                <input v-model="sheetDraft.policyNo" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Claim no.</span>
+                <input v-model="sheetDraft.claimNo" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Ref./Inv. no.</span>
+                <input v-model="sheetDraft.refNo" placeholder="e.g. DKT/694/26" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Prepared by</span>
+                <input v-model="sheetDraft.preparedBy" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-ink-muted">Checked by</span>
+                <input v-model="sheetDraft.checkedBy" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
+              </label>
+            </section>
+
+            <!-- Accepted bills -->
+            <section>
+              <h3 class="mb-2 text-sm font-semibold text-ink">Claims ({{ sheetDraft.accepted.length }})</h3>
+              <div class="overflow-x-auto rounded-lg border border-line">
+                <table class="w-full text-sm">
+                  <thead class="bg-surface-muted text-ink-muted">
+                    <tr>
+                      <th class="px-3 py-2 text-left">Name of Employee</th>
+                      <th class="px-3 py-2 text-left">Name of Claimant</th>
+                      <th class="px-3 py-2 text-right">Amount</th>
+                      <th class="px-3 py-2 text-right">Net Amt</th>
+                      <th class="px-3 py-2 text-left">Remark</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(x, i) in sheetDraft.accepted" :key="i" class="border-t border-line">
+                      <td class="px-3 py-1.5">{{ x.employee }}</td>
+                      <td class="px-3 py-1.5">{{ x.claimant }}</td>
+                      <td class="px-3 py-1.5">
+                        <input v-model.number="x.amount" type="number" min="0" step="0.01" class="px-2 py-1 w-28 text-right rounded border border-line-strong" />
+                      </td>
+                      <td class="px-3 py-1.5">
+                        <input v-model.number="x.net" type="number" min="0" step="0.01" class="px-2 py-1 w-28 text-right rounded border border-line-strong" />
+                      </td>
+                      <td class="px-3 py-1.5">
+                        <input v-model="x.remark" class="px-2 py-1 w-28 rounded border border-line-strong" />
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot class="font-semibold border-t border-line-strong">
+                    <tr>
+                      <td colspan="2" class="px-3 py-2 text-center">TOTAL</td>
+                      <td class="px-3 py-2 text-right">{{ money(sheetSummaryNow.totals.amount) }}</td>
+                      <td class="px-3 py-2 text-right">{{ money(sheetSummaryNow.totals.net) }}</td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </section>
+
+            <!-- Rejected bills -->
+            <section>
+              <div class="flex justify-between items-center mb-2">
+                <h3 class="text-sm font-semibold text-ink">Rejected bills</h3>
+                <Button type="secondary" size="sm" @click="addRejectedBill">+ Add rejected bill</Button>
+              </div>
+              <datalist id="processing-sheet-claimants">
+                <option v-for="n in claimantNames" :key="n" :value="n" />
+              </datalist>
+              <div class="overflow-x-auto rounded-lg border border-line">
+                <table class="w-full text-sm">
+                  <thead class="bg-surface-muted text-ink-muted">
+                    <tr>
+                      <th class="px-3 py-2 text-left">Name of Claimant</th>
+                      <th class="px-3 py-2 text-right">Amount</th>
+                      <th class="px-3 py-2 text-left">Reason</th>
+                      <th class="w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-if="!sheetDraft.rejected.length">
+                      <td colspan="4" class="px-3 py-3 text-center text-ink-subtle">No rejected bills. Use “Add rejected bill” if there are any.</td>
+                    </tr>
+                    <tr v-for="(x, i) in sheetDraft.rejected" :key="i" class="border-t border-line">
+                      <td class="px-3 py-1.5">
+                        <input v-model="x.name" list="processing-sheet-claimants" placeholder="Claimant name" class="px-2 py-1 w-full rounded border border-line-strong" />
+                      </td>
+                      <td class="px-3 py-1.5">
+                        <input v-model.number="x.amount" type="number" min="0" step="0.01" placeholder="0.00" class="px-2 py-1 w-28 text-right rounded border border-line-strong" />
+                      </td>
+                      <td class="px-3 py-1.5">
+                        <input v-model="x.reason" placeholder="e.g. Not Insured" class="px-2 py-1 w-full rounded border border-line-strong" />
+                      </td>
+                      <td class="px-2 py-1.5 text-center">
+                        <button class="p-1 rounded text-error hover:bg-error-soft" title="Remove" @click="removeRejectedBill(i)">✕</button>
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot class="font-semibold border-t border-line-strong">
+                    <tr>
+                      <td class="px-3 py-2">Total</td>
+                      <td class="px-3 py-2 text-right">{{ money(sheetSummaryNow.totals.rejected) }}</td>
+                      <td colspan="2"></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </section>
+
+            <p class="text-sm text-ink-muted">
+              Amount requested (claims + rejected bills):
+              <span class="font-semibold text-ink">Birr {{ money(sheetSummaryNow.totals.amount + sheetSummaryNow.totals.rejected) }}</span>
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 justify-between items-center px-6 py-4 border-t border-line">
+            <button class="text-xs underline text-ink-muted hover:text-ink" @click="resetProcessingSheet">Reset from the claim</button>
+            <div class="flex flex-wrap gap-2">
+              <Button type="secondary" size="sm" :pending="sheetBusy === 'excel'" @click="runSheetAction('excel')">Download Excel</Button>
+              <Button type="secondary" size="sm" :pending="sheetBusy === 'pdf'" @click="runSheetAction('pdf')">Download PDF</Button>
+              <Button type="primary" size="sm" :pending="sheetBusy === 'print'" @click="runSheetAction('print')">Print</Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </DefaultPage>
 </template>
 

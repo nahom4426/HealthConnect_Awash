@@ -36,13 +36,13 @@ const store = useCompletedClaimByInstitutionBatch();
 
 const tableRowKeys = computed(() => {
   const nameKey = active.value === ServiceTypes.cashService ? "institutionName" : "providerName";
-  return [nameKey, "totalAmount", "claimFromDate", "claimLevel", "claimStatus"];
+  return [nameKey, "claimNumber", "totalAmount", "claimFromDate", "claimLevel", "claimStatus"];
 });
 
 const tableHeaders = computed(() => {
   const nameHeader = active.value === ServiceTypes.cashService ? "Institution Name" : "Provider Name";
   return {
-    head: [nameHeader, "Total Amount", "Claim Date", "Level", "Status", "Actions"],
+    head: [nameHeader, "Claim / Policy No.", "Total Amount", "Claim Date", "Level", "Status", "Actions"],
     row: tableRowKeys.value,
   };
 });
@@ -56,6 +56,9 @@ function navigateToDetailPage(row) {
       query: {
         institutionName,
         ...(row.batchCode ? { batchCode: row.batchCode } : {}),
+        ...(row.claimNumber ? { claimNumber: row.claimNumber } : {}),
+        ...(row.policyNumber ? { policyNumber: row.policyNumber } : {}),
+        ...(row.contractUuid ? { contractUuid: row.contractUuid } : {}),
         ...(row.claimFromDate ? { claimFromDate: row.claimFromDate } : {}),
         serviceType: serviceType.value,
       }

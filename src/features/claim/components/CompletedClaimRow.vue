@@ -43,7 +43,7 @@ const props = defineProps({
   },
   onRowClick: {
     type: Function,
-    default: () => {}
+    default: null
   },
   currentPage: { type: Number, default: 1 },
   perPage: { type: Number, default: 25 }
@@ -107,6 +107,12 @@ function getInstitutionName(row) {
   return row.institutionName || row.payerInstitutionName || row.insuredInstitutionName || 'N/A';
 }
 
+// The page's own handler passes the claim/policy numbers along; use it when given (and only it)
+function openDetail(row) {
+  if (props.onRowClick) props.onRowClick(row);
+  else navigateToDetail(row);
+}
+
 function navigateToDetail(row) {
   if (row && row.claimUuid) {
     const institutionName = getInstitutionName(row);
@@ -123,7 +129,7 @@ function navigateToDetail(row) {
   <tr 
     v-for="(row, idx) in rowData" 
     :key="row.claimUuid || idx"
-    @click.self="onRowClick(row) || navigateToDetail(row)"
+    @click="openDetail(row)"
     class="bg-white border-b transition-colors duration-150 ease-in-out hover:bg-surface-muted cursor-pointer"
   >
     <td class="px-4 py-3 text-sm font-medium text-ink-subtle">{{ (props.currentPage - 1) * props.perPage + idx + 1 }}</td>
@@ -149,6 +155,12 @@ function navigateToDetail(row) {
           <span class="text-sm font-medium text-ink">{{ row.providerName || 'N/A' }}</span>
           <span class="text-xs text-ink-subtle">Provider</span>
         </div>
+      </div>
+
+      <!-- Claim / Policy number Column -->
+      <div v-else-if="key === 'claimNumber'" class="flex flex-col">
+        <span class="text-sm font-mono font-medium text-ink whitespace-nowrap">{{ row.claimNumber || row.batchCode || '—' }}</span>
+        <span class="text-xs font-mono text-ink-subtle whitespace-nowrap">{{ row.policyNumber || '—' }}</span>
       </div>
 
       <!-- Total Amount Column -->
@@ -191,7 +203,7 @@ function navigateToDetail(row) {
           size="xs" 
           type="elevated" 
           class="px-3 py-1.5 text-xs font-medium text-white bg-gradient-to-r from-primary to-primary-hover rounded-lg hover:from-primary-hover hover:to-primary-hover transition-all duration-200 shadow-md hover:shadow-lg"
-          @click.stop="navigateToDetail(row)"
+          @click.stop="openDetail(row)"
         >
           <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>

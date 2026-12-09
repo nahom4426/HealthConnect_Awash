@@ -119,7 +119,14 @@ function navigateToDetail(row) {
     router.push({
       path: `/completed_claims/detail/${row.claimUuid}`,
       state: { institutionName },
-      query: { institutionName }
+      query: {
+        institutionName,
+        ...(row.batchCode ? { batchCode: row.batchCode } : {}),
+        ...(row.claimNumber ? { claimNumber: row.claimNumber } : {}),
+        ...(row.policyNumber ? { policyNumber: row.policyNumber } : {}),
+        ...(row.contractUuid ? { contractUuid: row.contractUuid } : {}),
+        ...(row.claimFromDate ? { claimFromDate: row.claimFromDate } : {}),
+      }
     });
   }
 }

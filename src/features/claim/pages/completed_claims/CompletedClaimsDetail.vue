@@ -2,6 +2,7 @@
 <script setup>
 import DefaultPage from '@/components/DefaultPage.vue';
 import { usePagination } from "@/composables/usePagination";
+import { getClaimDetail } from '../../api/claimApi';
 import { approveClaimProcessedBy, claimProccessed, getRequestedClaimByBatchDetail, updateServiceProvidedClaimStatus, settleClaimPayment } from '../../api/claimApi';
 import Table from '@/components/Table.vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -138,17 +139,31 @@ function invoiceNumbers(claims) {
   return [...seen.values()].join(', ');
 }
 
+// Claim / policy number: from the list page's link; if the link didn't carry them, ask the claim itself
+async function loadClaimHeader() {
+  if (route.query.claimNumber) return { claimNumber: route.query.claimNumber, policyNumber: route.query.policyNumber };
+  try {
+    const res = await getClaimDetail(claimUuid);
+    const raw = res?.data ?? res;
+    const c = raw?.claim || raw?.claimResponse || (Array.isArray(raw?.content) ? raw.content[0] : raw) || {};
+    return { claimNumber: c.claimNumber || '', policyNumber: c.policyNumber || route.query.policyNumber || '' };
+  } catch {
+    return { claimNumber: '', policyNumber: route.query.policyNumber || '' };
+  }
+}
+
 async function buildSheet() {
   const claims = await loadClaimsForExport();
   if (!claims.length) throw new Error('No claim rows to export');
+  const header = await loadClaimHeader();
   const contract = await loadContract(claims);
   const serviceType = String(route.query.serviceType || '').toUpperCase();
   return buildProcessingSheet(claims, {
     institutionName: claims[0]?.institutionName || institutionName.value,
     providerName: claims[0]?.providerName,
     contract,
-    claimNo: route.query.claimNumber || claims[0]?.claimNumber || route.query.batchCode || claims[0]?.batchCode || batchCode || '',
-    policyNo: route.query.policyNumber || claims[0]?.policyNumber || '',
+    claimNo: header.claimNumber || claims[0]?.claimNumber || route.query.batchCode || claims[0]?.batchCode || batchCode || '',
+    policyNo: header.policyNumber || claims[0]?.policyNumber || '',
     refNo: invoiceNumbers(claims),
     expenseType: serviceType === 'CASH' ? 'Cash' : 'Credit',
     claimDate: route.query.claimFromDate || claims[0]?.claimFromDate,
@@ -168,6 +183,47 @@ const sheetOpen = ref(false);
 const loadingSheet = ref(false);
 const sheetBusy = ref('');
 const sheetSummaryNow = computed(() => (sheetDraft.value ? sheetSummary(sheetDraft.value) : null));
+// Rows of the claims table with the employee / claimant cells spanning their rows, as on the sheet
+const sheetRows = computed(() => {
+  const list = sheetDraft.value?.accepted || [];
+  const out = list.map((x) => ({ x, empSpan: 0, claimSpan: 0 }));
+  for (let i = 0; i < list.length; ) {
+    let j = i;
+    while (j + 1 < list.length && list[j + 1].employee === list[i].employee) j++;
+    out[i].empSpan = j - i + 1;
+    for (let k = i; k <= j; ) {
+      let m = k;
+      while (m + 1 <= j && list[m + 1].claimant === list[k].claimant) m++;
+      out[k].claimSpan = m - k + 1;
+      k = m + 1;
+    }
+    i = j + 1;
+  }
+  return out;
+});
+
+// Amount cells show 2,800.00 like the sheet; while a cell is being edited it shows the plain number
+const editingCell = ref('');
+function cellValue(id, v) {
+  if (editingCell.value === id) return v ?? '';
+  return v === null || v === undefined || v === '' ? '' : money(v);
+}
+function setCell(obj, field, raw) {
+  const s = String(raw).replace(/,/g, '').trim();
+  obj[field] = s === '' ? null : Number(s);
+}
+
+const sheetInfoFields = [
+  ['institutionName', 'INSURED COMPANY'],
+  ['period', 'PERIOD OF INSURANCE'],
+  ['providerName', 'SERVICE PROVIDER'],
+  ['month', 'MONTH'],
+  ['expenseType', 'EXPENSE TYPE'],
+  ['branch', 'BRANCH'],
+  ['policyNo', 'POLICY NO.'],
+  ['claimNo', 'CLAIM NO.'],
+  ['refNo', 'REF./INV. NO.'],
+];
 const claimantNames = computed(() => {
   const s = sheetDraft.value;
   if (!s) return [];
@@ -571,167 +627,145 @@ const totals = computed(() => {
       @close="showItemsModal = false"
     />
     <Teleport to="body">
-      <div
-        v-if="sheetOpen && sheetDraft"
-        class="flex fixed inset-0 z-[60] justify-center items-start p-4 overflow-y-auto bg-black/40"
-        @click.self="sheetOpen = false"
-      >
-        <div class="my-6 w-full max-w-4xl bg-white rounded-xl shadow-2xl">
-          <div class="flex justify-between items-center px-6 py-4 border-b border-line">
-            <div>
-              <h2 class="text-lg font-semibold text-ink">Medical Claim Processing Sheet</h2>
-              <p class="text-xs text-ink-muted">Check the details, add any rejected bills, then print or download.</p>
+      <Transition name="sheet-fade">
+        <div
+          v-if="sheetOpen && sheetDraft"
+          class="flex fixed inset-0 z-[1000] flex-col bg-ink/60 backdrop-blur-sm"
+          @keydown.esc="sheetOpen = false"
+        >
+          <!-- Toolbar -->
+          <div class="flex flex-wrap shrink-0 gap-3 justify-between items-center px-4 py-3 text-white sm:px-6 bg-ink/80">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold">Medical Claim Processing Sheet</p>
+              <p class="text-xs text-white/70">Click any field on the sheet to edit it, then print or download.</p>
             </div>
-            <button class="p-1.5 rounded-lg text-ink-muted hover:bg-surface-muted" title="Close" @click="sheetOpen = false">✕</button>
+            <div class="flex flex-wrap gap-2 items-center">
+              <button class="px-3 py-1.5 text-xs underline text-white/80 hover:text-white" @click="resetProcessingSheet">Reset</button>
+              <button class="sheet-tool" :disabled="!!sheetBusy" @click="runSheetAction('excel')">{{ sheetBusy === 'excel' ? 'Preparing…' : 'Excel' }}</button>
+              <button class="sheet-tool" :disabled="!!sheetBusy" @click="runSheetAction('pdf')">{{ sheetBusy === 'pdf' ? 'Preparing…' : 'Download PDF' }}</button>
+              <button class="sheet-tool sheet-tool-primary" :disabled="!!sheetBusy" @click="runSheetAction('print')">{{ sheetBusy === 'print' ? 'Preparing…' : 'Print' }}</button>
+              <button class="grid place-items-center ml-1 w-8 h-8 rounded-lg text-white/80 hover:bg-white/10 hover:text-white" title="Close" @click="sheetOpen = false">✕</button>
+            </div>
           </div>
 
-          <div class="px-6 py-5 space-y-6">
-            <!-- Header details -->
-            <section class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Insured company</span>
-                <input v-model="sheetDraft.institutionName" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Period of insurance</span>
-                <input v-model="sheetDraft.period" placeholder="01/01/2026 - 31/12/2026" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Service provider</span>
-                <input v-model="sheetDraft.providerName" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Month</span>
-                <input v-model="sheetDraft.month" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Policy no.</span>
-                <input v-model="sheetDraft.policyNo" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Claim no.</span>
-                <input v-model="sheetDraft.claimNo" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Ref./Inv. no.</span>
-                <input v-model="sheetDraft.refNo" placeholder="e.g. DKT/694/26" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Prepared by</span>
-                <input v-model="sheetDraft.preparedBy" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-              <label class="block">
-                <span class="text-xs font-semibold text-ink-muted">Checked by</span>
-                <input v-model="sheetDraft.checkedBy" class="px-2 py-1.5 mt-1 w-full rounded border border-line-strong" />
-              </label>
-            </section>
+          <!-- The sheet, laid out like the printed A4 page -->
+          <div class="overflow-auto flex-1 px-3 py-6 sm:px-6" @click.self="sheetOpen = false">
+            <div class="sheet-paper">
+              <p class="sheet-title">NYALA INSURANCE S.CO.</p>
+              <p class="sheet-title">LIFE AND HEALTH SERVICE CENTER</p>
+              <p class="sheet-title">MEDICAL CLAIM PROCESSING SHEET</p>
 
-            <!-- Accepted bills -->
-            <section>
-              <h3 class="mb-2 text-sm font-semibold text-ink">Claims ({{ sheetDraft.accepted.length }})</h3>
-              <div class="overflow-x-auto rounded-lg border border-line">
-                <table class="w-full text-sm">
-                  <thead class="bg-surface-muted text-ink-muted">
+              <div class="mt-1">
+                <div v-for="[key, label] in sheetInfoFields" :key="key" class="sheet-info-row">
+                  <span class="sheet-info-label">{{ label }}</span>
+                  <span class="sheet-info-colon">:</span>
+                  <input
+                    v-model="sheetDraft[key]"
+                    class="sheet-edit sheet-info-value"
+                    :class="{ 'uppercase': key === 'institutionName', 'sheet-missing': ['policyNo', 'claimNo'].includes(key) && !sheetDraft[key] }"
+                    :placeholder="['policyNo', 'claimNo', 'refNo'].includes(key) ? 'type here' : ''"
+                  />
+                </div>
+                <div class="sheet-info-row">
+                  <span class="sheet-info-label">AMOUNT REQUESTED</span>
+                  <span class="sheet-info-colon">:</span>
+                  <span class="sheet-info-value">Birr {{ money(sheetSummaryNow.totals.amount + sheetSummaryNow.totals.rejected) }}</span>
+                </div>
+              </div>
+
+              <!-- Claims -->
+              <table class="mt-5 w-full sheet-table">
+                <colgroup>
+                  <col style="width: 29%" /><col style="width: 24%" /><col style="width: 17%" /><col style="width: 15%" /><col style="width: 15%" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="text-left">Name of Employee</th>
+                    <th class="text-left">Name of Claimant</th>
+                    <th>Amount</th>
+                    <th>Net Amt</th>
+                    <th>Remark</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(r, i) in sheetRows" :key="i">
+                    <td v-if="r.empSpan" :rowspan="r.empSpan" class="align-middle">{{ r.x.employee }}</td>
+                    <td v-if="r.claimSpan" :rowspan="r.claimSpan" class="align-middle">{{ r.x.claimant }}</td>
+                    <td class="p-0"><input :value="cellValue(`a${i}`, r.x.amount)" inputmode="decimal" @focus="editingCell = `a${i}`" @blur="editingCell = &apos;&apos;" @input="setCell(r.x, &apos;amount&apos;, $event.target.value)" class="text-right sheet-edit sheet-cell" /></td>
+                    <td class="p-0"><input :value="cellValue(`n${i}`, r.x.net)" inputmode="decimal" @focus="editingCell = `n${i}`" @blur="editingCell = &apos;&apos;" @input="setCell(r.x, &apos;net&apos;, $event.target.value)" class="text-right sheet-edit sheet-cell" /></td>
+                    <td class="p-0"><input v-model="r.x.remark" class="text-center sheet-edit sheet-cell" /></td>
+                  </tr>
+                  <tr v-if="!sheetRows.length"><td colspan="5">&nbsp;</td></tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td class="font-bold text-center">TOTAL</td>
+                    <td></td>
+                    <td class="font-bold text-right">{{ money(sheetSummaryNow.totals.amount) }}</td>
+                    <td class="font-bold text-right">{{ money(sheetSummaryNow.totals.net) }}</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+
+              <!-- Rejected bills -->
+              <datalist id="processing-sheet-claimants">
+                <option v-for="n in claimantNames" :key="n" :value="n" />
+              </datalist>
+              <div class="relative mt-5" style="width: 85%">
+                <p class="font-bold text-center" style="margin-left: 29%; width: 24%">Rejected bills</p>
+                <table class="w-full sheet-table">
+                  <colgroup>
+                    <col style="width: 34.1%" /><col style="width: 28.2%" /><col />
+                  </colgroup>
+                  <thead>
                     <tr>
-                      <th class="px-3 py-2 text-left">Name of Employee</th>
-                      <th class="px-3 py-2 text-left">Name of Claimant</th>
-                      <th class="px-3 py-2 text-right">Amount</th>
-                      <th class="px-3 py-2 text-right">Net Amt</th>
-                      <th class="px-3 py-2 text-left">Remark</th>
+                      <th class="text-left">Name of Claimant</th>
+                      <th>Amount</th>
+                      <th>Reason</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="(x, i) in sheetDraft.accepted" :key="i" class="border-t border-line">
-                      <td class="px-3 py-1.5">{{ x.employee }}</td>
-                      <td class="px-3 py-1.5">{{ x.claimant }}</td>
-                      <td class="px-3 py-1.5">
-                        <input v-model.number="x.amount" type="number" min="0" step="0.01" class="px-2 py-1 w-28 text-right rounded border border-line-strong" />
-                      </td>
-                      <td class="px-3 py-1.5">
-                        <input v-model.number="x.net" type="number" min="0" step="0.01" class="px-2 py-1 w-28 text-right rounded border border-line-strong" />
-                      </td>
-                      <td class="px-3 py-1.5">
-                        <input v-model="x.remark" class="px-2 py-1 w-28 rounded border border-line-strong" />
+                    <tr v-for="(x, i) in sheetDraft.rejected" :key="i" class="group">
+                      <td class="p-0"><input v-model="x.name" list="processing-sheet-claimants" placeholder="Claimant name" class="sheet-edit sheet-cell" /></td>
+                      <td class="p-0"><input :value="cellValue(`r${i}`, x.amount)" inputmode="decimal" placeholder="0.00" @focus="editingCell = `r${i}`" @blur="editingCell = &apos;&apos;" @input="setCell(x, &apos;amount&apos;, $event.target.value)" class="text-right sheet-edit sheet-cell" /></td>
+                      <td class="relative p-0">
+                        <input v-model="x.reason" placeholder="Reason" class="pr-7 sheet-edit sheet-cell" />
+                        <button
+                          class="absolute right-1 top-1/2 px-1 text-sm leading-none -translate-y-1/2 text-error opacity-60 hover:opacity-100"
+                          title="Remove this bill"
+                          @click="removeRejectedBill(i)"
+                        >✕</button>
                       </td>
                     </tr>
+                    <tr v-if="!sheetDraft.rejected.length"><td>&nbsp;</td><td></td><td></td></tr>
                   </tbody>
-                  <tfoot class="font-semibold border-t border-line-strong">
+                  <tfoot>
                     <tr>
-                      <td colspan="2" class="px-3 py-2 text-center">TOTAL</td>
-                      <td class="px-3 py-2 text-right">{{ money(sheetSummaryNow.totals.amount) }}</td>
-                      <td class="px-3 py-2 text-right">{{ money(sheetSummaryNow.totals.net) }}</td>
+                      <td class="font-bold">Total</td>
+                      <td class="font-bold text-right">{{ money(sheetSummaryNow.totals.rejected) }}</td>
                       <td></td>
                     </tr>
                   </tfoot>
                 </table>
+                <button class="sheet-add" @click="addRejectedBill">+ Add rejected bill</button>
               </div>
-            </section>
 
-            <!-- Rejected bills -->
-            <section>
-              <div class="flex justify-between items-center mb-2">
-                <h3 class="text-sm font-semibold text-ink">Rejected bills</h3>
-                <Button type="secondary" size="sm" @click="addRejectedBill">+ Add rejected bill</Button>
+              <!-- Signatures -->
+              <div class="grid grid-cols-3 gap-4 mt-8 text-[13px] font-bold">
+                <div v-for="[key, label] in [['preparedBy', 'Prepared By'], ['checkedBy', 'Checked By'], ['approvedBy', 'Approved By']]" :key="key">
+                  <div class="flex items-baseline">
+                    <span class="whitespace-nowrap">{{ label }} :&nbsp;</span>
+                    <input v-model="sheetDraft[key]" class="min-w-0 font-bold sheet-edit" placeholder="name" />
+                  </div>
+                  <p class="mt-1">Signature:____________</p>
+                  <p class="mt-1">Date: ____________</p>
+                </div>
               </div>
-              <datalist id="processing-sheet-claimants">
-                <option v-for="n in claimantNames" :key="n" :value="n" />
-              </datalist>
-              <div class="overflow-x-auto rounded-lg border border-line">
-                <table class="w-full text-sm">
-                  <thead class="bg-surface-muted text-ink-muted">
-                    <tr>
-                      <th class="px-3 py-2 text-left">Name of Claimant</th>
-                      <th class="px-3 py-2 text-right">Amount</th>
-                      <th class="px-3 py-2 text-left">Reason</th>
-                      <th class="w-10"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-if="!sheetDraft.rejected.length">
-                      <td colspan="4" class="px-3 py-3 text-center text-ink-subtle">No rejected bills. Use “Add rejected bill” if there are any.</td>
-                    </tr>
-                    <tr v-for="(x, i) in sheetDraft.rejected" :key="i" class="border-t border-line">
-                      <td class="px-3 py-1.5">
-                        <input v-model="x.name" list="processing-sheet-claimants" placeholder="Claimant name" class="px-2 py-1 w-full rounded border border-line-strong" />
-                      </td>
-                      <td class="px-3 py-1.5">
-                        <input v-model.number="x.amount" type="number" min="0" step="0.01" placeholder="0.00" class="px-2 py-1 w-28 text-right rounded border border-line-strong" />
-                      </td>
-                      <td class="px-3 py-1.5">
-                        <input v-model="x.reason" placeholder="e.g. Not Insured" class="px-2 py-1 w-full rounded border border-line-strong" />
-                      </td>
-                      <td class="px-2 py-1.5 text-center">
-                        <button class="p-1 rounded text-error hover:bg-error-soft" title="Remove" @click="removeRejectedBill(i)">✕</button>
-                      </td>
-                    </tr>
-                  </tbody>
-                  <tfoot class="font-semibold border-t border-line-strong">
-                    <tr>
-                      <td class="px-3 py-2">Total</td>
-                      <td class="px-3 py-2 text-right">{{ money(sheetSummaryNow.totals.rejected) }}</td>
-                      <td colspan="2"></td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </section>
-
-            <p class="text-sm text-ink-muted">
-              Amount requested (claims + rejected bills):
-              <span class="font-semibold text-ink">Birr {{ money(sheetSummaryNow.totals.amount + sheetSummaryNow.totals.rejected) }}</span>
-            </p>
-          </div>
-
-          <div class="flex flex-wrap gap-2 justify-between items-center px-6 py-4 border-t border-line">
-            <button class="text-xs underline text-ink-muted hover:text-ink" @click="resetProcessingSheet">Reset from the claim</button>
-            <div class="flex flex-wrap gap-2">
-              <Button type="secondary" size="sm" :pending="sheetBusy === 'excel'" @click="runSheetAction('excel')">Download Excel</Button>
-              <Button type="secondary" size="sm" :pending="sheetBusy === 'pdf'" @click="runSheetAction('pdf')">Download PDF</Button>
-              <Button type="primary" size="sm" :pending="sheetBusy === 'print'" @click="runSheetAction('print')">Print</Button>
             </div>
           </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </DefaultPage>
 </template>
@@ -771,4 +805,69 @@ const totals = computed(() => {
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
-</style>
+.sheet-fade-enter-active, .sheet-fade-leave-active { transition: opacity 0.15s ease; }
+.sheet-fade-enter-from, .sheet-fade-leave-to { opacity: 0; }
+/* Processing sheet dialog: looks like the printed A4 page */
+.sheet-paper {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 48px 56px 64px;
+  background: #fff;
+  color: #000;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 14px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+}
+.sheet-title { font-weight: 700; text-decoration: underline; line-height: 1.35; }
+.sheet-info-row { display: flex; align-items: baseline; line-height: 1.55; font-weight: 700; }
+.sheet-info-label { width: 29%; flex-shrink: 0; }
+.sheet-info-colon { width: 10px; flex-shrink: 0; }
+.sheet-info-value { flex: 1; font-weight: 700; }
+.sheet-edit {
+  background: transparent;
+  border: 1px dashed transparent;
+  border-radius: 2px;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  padding: 0 3px;
+}
+.sheet-edit:hover { border-color: #b9b9b9; background: #fffdf0; }
+.sheet-edit:focus { border-color: #8a6d3b; border-style: solid; background: #fffbe6; }
+.sheet-edit::placeholder { color: #b0b0b0; font-weight: 400; font-style: italic; }
+.sheet-edit::-webkit-outer-spin-button, .sheet-edit::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.sheet-edit[type="number"] { -moz-appearance: textfield; }
+.sheet-missing { background: #fff4d6; border-color: #e0b04f; }
+.sheet-table { border-collapse: collapse; }
+.sheet-table th, .sheet-table td { border: 1px solid #000; padding: 2px 5px; vertical-align: middle; }
+.sheet-table th { background: #ddd9c4; font-weight: 700; text-align: center; }
+.sheet-table th.text-left { text-align: left; }
+.sheet-table td.p-0 { padding: 0; }
+.sheet-cell { display: block; width: 100%; padding: 2px 5px; }
+.sheet-add {
+  margin-top: 6px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b42318;
+  border: 1px dashed #e4a19a;
+  border-radius: 6px;
+  padding: 3px 10px;
+  background: #fff5f4;
+}
+.sheet-add:hover { background: #ffe9e6; }
+.sheet-tool {
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.sheet-tool:hover { background: rgba(255, 255, 255, 0.18); }
+.sheet-tool:disabled { opacity: 0.6; cursor: wait; }
+.sheet-tool-primary { background: #fff; color: #111; border-color: #fff; }
+.sheet-tool-primary:hover { background: #f0f0f0; }
+@media (max-width: 640px) { .sheet-paper { padding: 24px 16px 32px; font-size: 12px; } }</style>

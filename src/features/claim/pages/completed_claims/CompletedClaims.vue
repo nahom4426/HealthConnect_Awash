@@ -124,6 +124,7 @@ function navigateToDetailPage(row) {
         :headers="tableHeaders"
         :rows="claims"
         :rowCom="CompletedClaimRow"
+        :rowComProps="{ onRowClick: navigateToDetailPage }"
         placeholder="No completed claims found"
         @row-click="navigateToDetailPage"
       >

@@ -44,6 +44,20 @@ function formatDate(date) {
   return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+// An endorsement number of "0" (or none) means the policy hasn't been endorsed
+function endorsementOf(row) {
+  const e = String(row?.endorsementNumber ?? '').trim();
+  return e && e !== '0' ? e : '';
+}
+
+function policyQuery(row) {
+  const q = {};
+  if (row?.policyNumber) q.policyNumber = row.policyNumber;
+  const e = endorsementOf(row);
+  if (e) q.endorsementNumber = e;
+  return q;
+}
+
 function navigateToInsuredPersons(row) {
   const hasInstitution = activeMembershipTab.value === 'GENERAL' ? 'true' : 'false';
 
@@ -62,6 +76,7 @@ function navigateToInsuredPersons(row) {
   const query = {
     hasInstitution,
     pageContext: 'membership',
+    ...policyQuery(row),
   };
   if (row?.renewedFromPayerInstitutionContractUuid) {
     query.renewedFromPayerInstitutionContractUuid = row.renewedFromPayerInstitutionContractUuid;
@@ -96,6 +111,14 @@ function closeAllDropdowns() {
       {{ row.institutionName || row.insuredName || row.contractName }}
     </td>
 
+    <!-- Policy No. with the endorsement number below ("—" when not endorsed) -->
+    <td class="p-4">
+      <div class="flex flex-col">
+        <span class="font-mono text-sm font-semibold whitespace-nowrap text-ink">{{ row.policyNumber || '—' }}</span>
+        <span class="mt-1 font-mono text-xs whitespace-nowrap text-ink-subtle" :title="endorsementOf(row) ? 'Endorsement number' : 'Not endorsed'">{{ endorsementOf(row) || '—' }}</span>
+      </div>
+    </td>
+
     <td class="p-4 font-medium text-ink">
       {{ row.contractCode }}
     </td>
@@ -128,7 +151,7 @@ function closeAllDropdowns() {
         </button>
 
         <button
-          @click.prevent="$router.push(`/addInstitution/${row?.payerInstitutionContractUuid || row?.contractUuid}/${row?.institutionUuid || institutionUuid || row?.insuredUuid}`)"
+          @click.prevent="$router.push({ path: `/addInstitution/${row?.payerInstitutionContractUuid || row?.contractUuid}/${row?.institutionUuid || institutionUuid || row?.insuredUuid}`, query: policyQuery(row) })"
           class="relative p-2 text-success bg-success-soft rounded-lg transition-all duration-200 group hover:bg-success-soft hover:text-success-strong hover:scale-105 hover:shadow-md"
           title="Add Providers"
         >

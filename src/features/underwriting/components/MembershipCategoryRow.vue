@@ -54,8 +54,24 @@ function getDateRange(row) {
 
 const hasInstitution = () => (props.policyType === 'INDIVIDUAL' ? 'false' : 'true');
 
-function navigateTo(path) {
-  router.push(path);
+// An endorsement number of "0" (or none) means the policy hasn't been endorsed
+function endorsementOf(row) {
+  const e = String(row?.endorsementNumber ?? '').trim();
+  return e && e !== '0' ? e : '';
+}
+
+// Policy and endorsement numbers travel with the links, for the pages that show them
+function policyQuery(row) {
+  const q = new URLSearchParams();
+  if (row?.policyNumber) q.set('policyNumber', row.policyNumber);
+  const e = endorsementOf(row);
+  if (e) q.set('endorsementNumber', e);
+  return q.toString();
+}
+
+function navigateTo(path, row) {
+  const extra = row ? policyQuery(row) : '';
+  router.push(extra ? path + (path.includes('?') ? '&' : '?') + extra : path);
 }
 
 function toggleDropdown(event, uuid) {
@@ -89,7 +105,14 @@ onUnmounted(() => window.removeEventListener("click", closeAllDropdowns));
           <span class="px-3 py-1 text-sm font-medium text-primary-hover bg-primary/5 rounded-md shadow-sm w-fit">
             {{ row.institutionName || '—' }}
           </span>
-          <span class="mt-1 font-mono text-xs text-ink-subtle">{{ row.policyNumber || '—' }}</span>
+        </div>
+      </td>
+
+      <!-- Policy No. with the endorsement number below ("—" when not endorsed) -->
+      <td class="p-4">
+        <div class="flex flex-col">
+          <span class="font-mono text-sm font-semibold whitespace-nowrap text-ink">{{ row.policyNumber || '—' }}</span>
+          <span class="mt-1 font-mono text-xs whitespace-nowrap text-ink-subtle" :title="endorsementOf(row) ? 'Endorsement number' : 'Not endorsed'">{{ endorsementOf(row) || '—' }}</span>
         </div>
       </td>
 
@@ -127,7 +150,7 @@ onUnmounted(() => window.removeEventListener("click", closeAllDropdowns));
 
           <!-- Insured Persons -->
           <button
-            @click.stop="navigateTo(`/insured_persons/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}/${row?.institutionName}?hasInstitution=${hasInstitution()}`)"
+            @click.stop="navigateTo(`/insured_persons/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}/${row?.institutionName}?hasInstitution=${hasInstitution()}`, row)"
             class="inline-flex gap-1 items-center px-2 py-0.5 text-sm font-semibold text-primary bg-primary/5 rounded border border-primary/20 transition-all duration-200 hover:bg-primary/10"
             title="Persons"
           >
@@ -139,7 +162,7 @@ onUnmounted(() => window.removeEventListener("click", closeAllDropdowns));
 
           <!-- Add Providers -->
           <button
-            @click.stop="navigateTo(`/addInstitution/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}`)"
+            @click.stop="navigateTo(`/addInstitution/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}`, row)"
             class="inline-flex gap-1 items-center px-2 py-0.5 text-sm font-semibold text-success bg-success-soft rounded border border-success/20 transition-all duration-200 hover:bg-success-soft"
             title="Providers"
           >
@@ -167,7 +190,7 @@ onUnmounted(() => window.removeEventListener("click", closeAllDropdowns));
             <h3 class="text-xs font-semibold text-ink truncate">
               {{ row.contractName }}
             </h3>
-            <p class="text-xs text-ink-subtle truncate">{{ row.contractCode }}</p>
+            <p class="font-mono text-xs text-ink-subtle truncate">{{ row.policyNumber || row.contractCode }}<span v-if="endorsementOf(row)"> · {{ endorsementOf(row) }}</span></p>
           </div>
           <div class="flex-shrink-0">
             <span :class="getStatusStyle(row.status)" class="text-xs">
@@ -201,7 +224,7 @@ onUnmounted(() => window.removeEventListener("click", closeAllDropdowns));
 
         <!-- Insured Persons -->
         <button
-          @click.stop="navigateTo(`/insured_persons/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}?hasInstitution=${hasInstitution()}&pageContext=membership`)"
+          @click.stop="navigateTo(`/insured_persons/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}?hasInstitution=${hasInstitution()}&pageContext=membership`, row)"
           class="inline-flex flex-1 gap-0.5 justify-center items-center px-1 py-1 min-w-0 text-xs font-medium text-primary bg-primary/5 rounded border border-primary/20 transition-all duration-200 hover:bg-primary/10"
           title="Persons"
         >
@@ -213,7 +236,7 @@ onUnmounted(() => window.removeEventListener("click", closeAllDropdowns));
 
         <!-- Add Providers -->
         <button
-          @click.stop="navigateTo(`/addInstitution/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}`)"
+          @click.stop="navigateTo(`/addInstitution/${row?.payerInstitutionContractUuid}/${row?.institutionUuid}`, row)"
           class="inline-flex flex-1 gap-0.5 justify-center items-center px-1 py-1 min-w-0 text-xs font-medium text-success bg-success-soft rounded border border-success/20 transition-all duration-200 hover:bg-success-soft"
           title="Providers"
         >

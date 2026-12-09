@@ -222,8 +222,8 @@ onMounted(async () => {
           <Table
             :pending="pending"
             :headers="{
-              head: ['Institution Name', 'Contract Name', 'Status', 'Actions'],
-              row: ['institutionName', 'contractName', 'status'],
+              head: ['Institution Name', 'Policy No.', 'Contract Name', 'Status', 'Actions'],
+              row: ['institutionName', 'policyNumber', 'contractName', 'status'],
             }"
             :rows="contracts"
             :rowCom="MembershipCategoryRow"
@@ -243,11 +243,13 @@ onMounted(async () => {
                 :rowData="contracts"
                 :rowKeys="[
                   'institutionName',
+                  'policyNumber',
                   'contractName',
                   'status',
                 ]"
                 :headKeys="[
                   'Institution Name',
+                  'Policy No.',
                   'Category Name',
                   'Status',
                   'Actions',

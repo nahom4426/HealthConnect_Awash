@@ -158,6 +158,9 @@ onMounted(() => {
     >
       {{ institutionName }}
     </h2>
+    <span v-if="route.query.policyNumber" class="font-mono text-xs whitespace-nowrap text-ink-subtle">
+      {{ route.query.policyNumber }}<template v-if="route.query.endorsementNumber"> · {{ route.query.endorsementNumber }}</template>
+    </span>
   </div>
 </div>
 

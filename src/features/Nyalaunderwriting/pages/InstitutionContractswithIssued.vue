@@ -75,6 +75,7 @@ function handleLimitChange(limit) {
           :headers="{
             head: [
               activeMembershipTab === 'GENERAL' ? 'Institution Name' : 'Insured Name',
+              'Policy No.',
               'Contract Code',
               'Description',
               'Effective Date',
@@ -83,6 +84,7 @@ function handleLimitChange(limit) {
             ],
             row: [
               'insuredName',
+              'policyNumber',
               'contractCode',
               'contractName',
               'dateRange',

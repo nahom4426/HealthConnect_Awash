@@ -15,8 +15,8 @@ import { openModal } from '@customizer/modal-x';
 import { useClaimByInstitutionBatch } from '../../store/claimByInstitutionBatchStore';
 import CheckProvidedItemsMdl from '../../modal/checkProvidedItems.mdl.vue';
 import ClaimDetailTableRow from '../../components/ClaimDetailTableRow.vue';
-import { useExportExcel } from '@/composables/useExportExcel';
-import { useExportPdf } from '@/composables/useExportPdf';
+import { getInstitutionContracts } from '@/features/underwriting/api/underwritingApi';
+import { buildProcessingSheet, pickContract, exportProcessingSheetExcel, exportProcessingSheetPdf } from '../../utils/claimProcessingSheet';
 import icons from "@/utils/icons";
 
 const router = useRouter();
@@ -80,176 +80,87 @@ function formatDate(dateString) {
   return dateString.split('T')[0];
 }
 
-// Export functionality - updated date formatting
-const { exporting: exportingExcel, exportExcel } = useExportExcel({
-  reportTitle: 'COMPLETED CLAIM DETAILS REPORT',
-  fileName: `Completed_Claim_${batchCode}`,
-  worksheetName: 'Claim Details',
-  claimInfo: {
-    batchCode,
-    claimUuid
-  },
-  headers: [
-    '#',
-    'Institution',
-    'Insured Name',
-    'Item Code',
-    'Item Name',
-    'Quantity',
-    'Unit Price',
-    'Total Price',
-    'Amount',
-    'Provided Date',
-    'Status'
-  ],
-  mergeColumns: [1, 2, 9, 10],
-  columnWidths: [
-    { width: 8 },
-    { width: 20 },
-    { width: 45 },
-    { width: 15 },
-    { width: 30 },
-    { width: 12 },
-    { width: 25 },
-    { width: 25 },
-    { width: 22 },
-    { width: 15 },
-    { width: 15 },
-  ],
-  fetchDataFn: async () => {
-    if (store.claims?.length) {
-      return store.claims;
-    }
-    
-    const response = await getRequestedClaimByBatchDetail({}, claimUuid);
-    return response?.content || [];
-  },
-  mapRowData: (row, item, isFirstItem, rowIndex) => {
-    const providerName = store.claims?.[0]?.providerName || row.providerName;
-    const institutionName = store.claims?.[0]?.institutionName || row.institutionName;
-    
-    const providedDate = formatDate(row.providedDate);
-    
-    return [
-      isFirstItem ? rowIndex : '',
-      isFirstItem ? institutionName : '',
-      isFirstItem ? (row.insuredName || 'N/A') : '',
-      item?.itemCode || 'N/A',
-      item?.itemName || 'N/A',
-      item?.quantity || 0,
-      formatCurrency(item?.unitPrice || 0),
-      formatCurrency(item?.totalPrice || 0),
-      isFirstItem ? formatCurrency(row.amount || 0) : '',
-      isFirstItem ? providedDate : '',
-      isFirstItem ? (row.serviceClaimStatus || 'PENDING') : ''
-    ];
-  }
-});
+// ─── Export: Medical Claim Processing Sheet (Excel + PDF, Nyala's sample format) ───
+const exportingExcel = ref(false);
+const exportingPdf = ref(false);
 
-// ─── Currency helper ──────────────────────────────────────────────────────────
-function formatBirr(amount) {
-  const n = Number(amount);
-  if (!Number.isFinite(n)) return '0.00 Br';
-  return `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br`;
+function unwrapList(res) {
+  const raw = res?.data ?? res;
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw?.content)) return raw.content;
+  if (Array.isArray(res?.content)) return res.content;
+  return [];
 }
 
-const { exporting: exportingPdf, exportPdf } = useExportPdf({
-  reportTitle: 'COMPLETED CLAIM DETAILS REPORT',
-  fileName: `Completed_Claim_${batchCode}`,
-  claimInfo: {
-    batchCode,
-    claimUuid
-  },
-  orientation: 'landscape',
-  showClaimId: false,
-  showDocumentId: false,
+async function loadClaimsForExport() {
+  if (store.claims?.length) return store.claims;
+  const res = await getRequestedClaimByBatchDetail({ limit: 1000 }, claimUuid);
+  return unwrapList(res);
+}
 
-  margins: {
-    left: 12,
-    right: 12,
-    bottom: 40
-  },
-
-  styles: {
-    fontSize: 7.5,
-    cellPadding: { top: 2, right: 2, bottom: 2, left: 2 },
-    overflow: 'linebreak'
-  },
-  headStyles: {
-    fontSize: 8.5,
-    cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }
-  },
-  bodyStyles: {
-    fontSize: 7.5,
-    minCellHeight: 14
-  },
-
-  headers: [
-    '#',
-    'Provider Name',
-    'Insured / Dependant',
-    'Provided Date',
-    'Amount',
-    'Item Code',
-    'Item Name',
-    'Item Type',
-    'Qty',
-    'Unit Price',
-    'Total Price',
-    'Excess Used'
-  ],
-
-  columnStyles: {
-    0:  { cellWidth: 20 },
-    1:  { cellWidth: 65 },
-    2:  { cellWidth: 120 },
-    3:  { cellWidth: 52 },
-    4:  { cellWidth: 90 },
-    5:  { cellWidth: 38 },
-    6:  { cellWidth: 95 },
-    7:  { cellWidth: 42 },
-    8:  { cellWidth: 26 },
-    9:  { cellWidth: 68 },
-    10: { cellWidth: 70 },
-    11: { cellWidth: 70 },
-  },
-
-  mergeColumns: [0, 1, 2, 3, 4],
-
-  fetchDataFn: async () => {
-    if (store.claims?.length) return store.claims;
-    const response = await getRequestedClaimByBatchDetail({}, claimUuid);
-    return response?.content || [];
-  },
-
-  mapRowData: (row, item, isFirstItem, rowIndex) => {
-    const providedDate = formatDate(row.providedDate);
-
-    const insuredAndDep = (() => {
-      const insured   = row.insuredName   || '';
-      const dependant = row.dependantName || '';
-      if (insured && dependant && dependant !== 'N/A') return `${insured} / ${dependant}`;
-      return insured || dependant || 'N/A';
-    })();
-
-    return [
-      isFirstItem ? rowIndex                        : '',
-      isFirstItem ? (row.providerName    || 'N/A')  : '',
-      isFirstItem ? insuredAndDep                   : '',
-      isFirstItem ? providedDate                    : '',
-      isFirstItem ? formatBirr(row.amount || 0)     : '',
-      item?.itemCode   || 'N/A',
-      item?.itemName   || 'N/A',
-      item?.itemType   || 'N/A',
-      item?.quantity   ?? 0,
-      formatBirr(item?.unitPrice  || 0),
-      formatBirr(item?.totalPrice || 0),
-      typeof item?.excessUsed === 'number'
-        ? formatBirr(item.excessUsed)
-        : 'N/A',
-    ];
+// Policy number and period of insurance come from the institution's contract
+let contractCache;
+async function loadContract(claims) {
+  if (contractCache !== undefined) return contractCache;
+  const institutionUuid = claims?.[0]?.institutionUuid;
+  if (!institutionUuid) return (contractCache = null);
+  try {
+    const res = await getInstitutionContracts(institutionUuid, { page: 1, limit: 100 });
+    contractCache = pickContract(unwrapList(res), claims);
+  } catch {
+    contractCache = null;
   }
-});
+  return contractCache;
+}
+
+async function buildSheet() {
+  const claims = await loadClaimsForExport();
+  if (!claims.length) throw new Error('No claim rows to export');
+  const contract = await loadContract(claims);
+  const serviceType = String(route.query.serviceType || '').toUpperCase();
+  return buildProcessingSheet(claims, {
+    institutionName: claims[0]?.institutionName || institutionName.value,
+    providerName: claims[0]?.providerName,
+    contract,
+    claimNo: route.query.batchCode || claims[0]?.claimBatchCode || claims[0]?.batchCode || batchCode || '',
+    expenseType: serviceType === 'CASH' ? 'Cash' : 'Credit',
+    claimDate: route.query.claimFromDate || claims[0]?.claimFromDate,
+  });
+}
+
+function sheetFileName(sheet) {
+  const claimNo = sheet.info.find(([label]) => label === 'CLAIM NO.')?.[1];
+  const provider = sheet.info.find(([label]) => label.startsWith('SERVICE PROVIDER'))?.[1];
+  return ['Claim_Processing_Sheet', claimNo || provider || claimUuid]
+    .join('_')
+    .replace(/[^\w.-]+/g, '_');
+}
+
+async function exportExcel() {
+  if (exportingExcel.value) return;
+  exportingExcel.value = true;
+  try {
+    const sheet = await buildSheet();
+    await exportProcessingSheetExcel(sheet, sheetFileName(sheet));
+  } catch (e) {
+    toasted(false, '', e?.message || 'Could not export Excel');
+  } finally {
+    exportingExcel.value = false;
+  }
+}
+
+async function exportPdf() {
+  if (exportingPdf.value) return;
+  exportingPdf.value = true;
+  try {
+    const sheet = await buildSheet();
+    await exportProcessingSheetPdf(sheet, sheetFileName(sheet));
+  } catch (e) {
+    toasted(false, '', e?.message || 'Could not export PDF');
+  } finally {
+    exportingPdf.value = false;
+  }
+}
 
 // show Process Claim button only if there is NO pending serviceClaimStatus in table
 const canProcessWholeClaim = computed(() => {

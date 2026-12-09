@@ -53,7 +53,12 @@ function navigateToDetailPage(row) {
     router.push({
       path: `/completed_claims/detail/${row.claimUuid}`,
       state: { institutionName },
-      query: { institutionName }
+      query: {
+        institutionName,
+        ...(row.batchCode ? { batchCode: row.batchCode } : {}),
+        ...(row.claimFromDate ? { claimFromDate: row.claimFromDate } : {}),
+        serviceType: serviceType.value,
+      }
     });
   }
 }

@@ -61,7 +61,7 @@ export function applyChartDefaults() {
   defaultsApplied = true;
 
   const d = Chart.defaults;
-  d.font.family = '"Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  d.font.family = '"Plus Jakarta Sans", Inter, Montserrat, system-ui, -apple-system, sans-serif';
   d.font.size = 12;
   d.color = INK_MUTED;
   d.borderColor = GRID;

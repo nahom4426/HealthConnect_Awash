@@ -14,28 +14,59 @@ const authStore = useAuthStore();
 const breadcrumbs = useBreadcrumb();
 const route = useRoute();
 
-/* ---------- Responsive sidebar ---------- */
-const COLLAPSE_KEY = "sidebar_collapsed";
+/* ---------- Responsive sidebar ----------
+ * Desktop: icons only, so pages get the width. Hovering (or keyboard focus) opens it over the page
+ * without moving it; the pin keeps it open beside the page, remembered in this browser.
+ */
+const PIN_KEY = "sidebar_pinned";
 const desktopQuery = window.matchMedia("(min-width: 1024px)");
 
 const isDesktop = ref(desktopQuery.matches);
 const mobileOpen = ref(false);
-const collapsed = ref(readCollapsed());
+const pinned = ref(readPinned());
+const hovered = ref(false);
+const expanded = computed(() => pinned.value || hovered.value);
 
-function readCollapsed() {
+function readPinned() {
   try {
-    return localStorage.getItem(COLLAPSE_KEY) === "1";
+    return localStorage.getItem(PIN_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-function toggleCollapsed() {
-  collapsed.value = !collapsed.value;
+function togglePinned() {
+  pinned.value = !pinned.value;
+  if (!pinned.value) hovered.value = false;
   try {
-    localStorage.setItem(COLLAPSE_KEY, collapsed.value ? "1" : "0");
+    localStorage.setItem(PIN_KEY, pinned.value ? "1" : "0");
   } catch {
     /* storage unavailable — keep in memory only */
+  }
+}
+
+// Short delays, so moving the pointer across the rail doesn't flash it open
+let hoverTimer;
+function openSidebar() {
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => (hovered.value = true), 90);
+}
+function closeSidebar() {
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => (hovered.value = false), 200);
+}
+function onSidebarFocusOut(e) {
+  if (!e.currentTarget.contains(e.relatedTarget)) closeSidebar();
+}
+// Touch screens have no hover: tapping a group or the logo opens it
+function expandNow() {
+  clearTimeout(hoverTimer);
+  hovered.value = true;
+}
+function onSidebarNavigate() {
+  if (!pinned.value) {
+    clearTimeout(hoverTimer);
+    hovered.value = false;
   }
 }
 
@@ -53,6 +84,7 @@ onMounted(() => {
   document.addEventListener("keydown", onKeydown);
 });
 onUnmounted(() => {
+  clearTimeout(hoverTimer);
   desktopQuery.removeEventListener("change", onMediaChange);
   document.removeEventListener("keydown", onKeydown);
 });
@@ -243,12 +275,29 @@ return null;
 <template>
   <div class="flex w-full h-full bg-canvas">
     <!-- Desktop sidebar -->
+    <!-- The rail keeps its width in the layout (the full width when pinned); hovering opens the sidebar over the page -->
     <div
       v-if="isDesktop"
-      class="h-full transition-[width] duration-200 ease-out shrink-0"
-      :class="collapsed ? 'w-drawer-collapsed' : 'w-drawer-width'"
+      class="relative z-[150] h-full transition-[width] duration-200 ease-out shrink-0"
+      :class="pinned ? 'w-drawer-width' : 'w-drawer-collapsed'"
+      @mouseenter="openSidebar"
+      @mouseleave="closeSidebar"
+      @focusin="openSidebar"
+      @focusout="onSidebarFocusOut"
     >
-      <Drawer :navs="filteredNavs" :collapsed="collapsed" @toggle-collapse="toggleCollapsed" />
+      <div
+        class="absolute inset-y-0 left-0 h-full transition-[width,box-shadow] duration-200 ease-out"
+        :class="[expanded ? 'w-drawer-width' : 'w-drawer-collapsed', { 'shadow-drawer': hovered && !pinned }]"
+      >
+        <Drawer
+          :navs="filteredNavs"
+          :collapsed="!expanded"
+          :pinned="pinned"
+          @toggle-pin="togglePinned"
+          @expand="expandNow"
+          @navigate="onSidebarNavigate"
+        />
+      </div>
     </div>
 
     <!-- Mobile / tablet drawer -->

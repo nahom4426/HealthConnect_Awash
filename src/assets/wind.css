@@ -1,4 +1,4 @@
-@import url("./fonts/geist/geist.css");
+/* Plus Jakarta Sans (with Inter and Montserrat as fallbacks, Noto Sans Ethiopic for Amharic) is loaded once, by the <link> in index.html */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -143,8 +143,7 @@ body,
 }
 
 body {
-  font-family: "Geist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", Inter, Montserrat, "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
   font-weight: 400;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

@@ -57,17 +57,7 @@ export default {
         dark: token("dark"),
       },
       fontFamily: {
-        sans: [
-          "Geist",
-          "system-ui",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "Segoe UI",
-          "Roboto",
-          "Helvetica Neue",
-          "Arial",
-          "sans-serif",
-        ],
+        sans: ['"Plus Jakarta Sans"', "Inter", "Montserrat", '"Noto Sans Ethiopic"', "system-ui", "-apple-system", "sans-serif"],
       },
       fontSize: {
         lg: ["1.25rem", "1.75rem"],
@@ -87,6 +77,7 @@ export default {
       boxShadow: {
         card: "var(--shadow-card)",
         pop: "var(--shadow-pop)",
+        drawer: "var(--shadow-drawer)",
         xs: "0 1px 2px 0 rgb(0 0 0 / 0.03)",
         soft: "0 2px 8px -2px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.04)",
         medium: "0 4px 16px -4px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.04)",

@@ -14,6 +14,7 @@ import {
 } from "@/features/product_settings/api/coverageApi";
 import { createCashServiceProvided, updateServiceProvided } from "@/features/claim/api/claimApi";
 import { formatCurrency, toasted } from "@/utils/utils";
+import { getAllDrugs } from "@/features/provider_contracts/service/api/drugApi";
 
 const emit = defineEmits(["submitted"]);
 interface Props {
@@ -413,8 +414,10 @@ const lastSelectedName = ref("");
 const filteredServices = computed<EligibleService[]>(() => {
   let rows = (eligibleReq.data.value || []) as any[] as EligibleService[];
 
-  // Remove already selected services
-  const selectedServiceIds = items.value.map((item) => item.serviceId);
+  // Remove already selected services (but not the one being edited, so Update can find it)
+  const selectedServiceIds = items.value
+    .filter((_, i) => i !== editingIndex.value)
+    .map((item) => item.serviceId);
   rows = rows.filter((r) => !selectedServiceIds.includes(r.serviceId));
 
   // Filter by code if provided
@@ -614,8 +617,11 @@ function addManualDrug() {
   const qtyVal = Number(manualDrugQty.value) || 1;
   const totalPrice = unitPrice * qtyVal;
 
+  // An edited drug keeps its id (and any saved-item fields) so it isn't saved as a new item
+  const existing = editingIndex.value !== null ? items.value[editingIndex.value] : null;
   const row: ServiceItem = {
-    serviceId: `drug-${Date.now()}`,
+    ...(existing || {}),
+    serviceId: existing?.serviceId || `drug-${Date.now()}`,
     serviceName: manualDrugName.value,
     serviceCode: manualDrugCode.value || "",
     qty: qtyVal,
@@ -642,6 +648,58 @@ function addManualDrug() {
   manualDrugName.value = "";
   manualDrugPrice.value = null;
   manualDrugQty.value = 1;
+}
+
+// ── Drug search: the selected provider's priced drug list (system providers only) ──
+const drugResults = ref<any[]>([]);
+const drugSearching = ref(false);
+const showDrugDropdown = ref(false);
+let drugSearchTimer: ReturnType<typeof setTimeout> | undefined;
+let drugSearchSeq = 0;
+let drugJustPicked = false;
+const canSearchDrugs = computed(() => !!provider.value && provider.value !== "OTHER" && !isOtherProvider.value);
+
+watch(manualDrugName, (q) => {
+  if (drugJustPicked) {
+    drugJustPicked = false;
+    return;
+  }
+  clearTimeout(drugSearchTimer);
+  const term = String(q || "").trim();
+  if (!canSearchDrugs.value || term.length < 2) {
+    drugResults.value = [];
+    showDrugDropdown.value = false;
+    return;
+  }
+  drugSearchTimer = setTimeout(async () => {
+    const seq = ++drugSearchSeq;
+    drugSearching.value = true;
+    try {
+      const res: any = await getAllDrugs(provider.value, { searchKey: term, page: 1, limit: 20 });
+      if (seq !== drugSearchSeq) return; // a newer search is running
+      const raw = res?.data ?? res;
+      const list = Array.isArray(raw) ? raw : Array.isArray(raw?.content) ? raw.content : [];
+      drugResults.value = list.slice(0, 20);
+      showDrugDropdown.value = list.length > 0;
+    } catch {
+      if (seq === drugSearchSeq) drugResults.value = [];
+    } finally {
+      if (seq === drugSearchSeq) drugSearching.value = false;
+    }
+  }, 300);
+});
+
+function pickDrug(d: any) {
+  drugJustPicked = true;
+  manualDrugName.value = d?.drugName || d?.name || "";
+  manualDrugCode.value = d?.drugCode || d?.code || "";
+  const price = Number(d?.price ?? d?.unitPrice);
+  if (Number.isFinite(price) && price > 0) manualDrugPrice.value = price; // still editable afterwards
+  showDrugDropdown.value = false;
+}
+
+function hideDrugDropdownSoon() {
+  setTimeout(() => (showDrugDropdown.value = false), 150);
 }
 
 function removeItem(i: number) {
@@ -798,8 +856,8 @@ const providerOptions = computed(() => {
     value: p.providerUuid as string,
     label: p.providerName as string,
   }));
-  // Add "Other" option at the end
-  return [...systemProviders, { value: "OTHER", label: "🔹 Other Provider" }];
+  // "Other" first, then the system providers
+  return [{ value: "OTHER", label: "🔹 Other Provider" }, ...systemProviders];
 });
 const packageOptions = computed(() =>
   ((packagesReq.data.value as any[]) || []).map((p: any) => ({
@@ -1185,10 +1243,16 @@ async function submit(action: "add" | "generate" = "add") {
           <label class="block mb-2 text-xs font-semibold text-ink-muted"
             >Price</label
           >
+          <!-- Filled from the contract price; can be changed to what was actually charged -->
           <input
-            :value="selectedPrice ? formatCurrency(selectedPrice) : '0.00'"
-            readonly
-            class="py-2 pl-2 w-full text-sm font-semibold text-ink bg-surface-muted rounded border border-line-strong cursor-not-allowed"
+            v-model.number="selectedPrice"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="0.00"
+            :disabled="!searchCode && !searchName"
+            title="Contract price — edit if the provider charged a different amount"
+            class="py-2 pl-2 w-full text-sm font-semibold text-ink bg-white rounded border border-line-strong transition-all focus:ring-2 focus:ring-primary focus:border-primary disabled:bg-surface-muted disabled:cursor-not-allowed"
           />
         </div>
 
@@ -1247,13 +1311,38 @@ async function submit(action: "add" | "generate" = "add") {
             />
           </div>
 
-          <div class="lg:col-span-3">
-            <label class="block mb-2 text-xs font-semibold text-ink-muted">Drug Name</label>
+          <div class="relative lg:col-span-3">
+            <label class="block mb-2 text-xs font-semibold text-ink-muted">
+              Drug Name
+              <span v-if="canSearchDrugs" class="font-normal text-ink-subtle">(type to search the provider's drug list)</span>
+            </label>
             <input
               v-model="manualDrugName"
-              placeholder="e.g., Amoxicillin"
+              :placeholder="canSearchDrugs ? 'Search or type a drug, e.g. Amoxicillin' : 'e.g., Amoxicillin'"
+              autocomplete="off"
+              @focus="showDrugDropdown = drugResults.length > 0"
+              @blur="hideDrugDropdownSoon"
+              @keydown.esc="showDrugDropdown = false"
               class="py-2 pl-2 w-full text-sm bg-white rounded border border-line-strong transition-all focus:ring-2 focus:ring-error"
             />
+            <span v-if="drugSearching" class="absolute right-2 bottom-2.5 text-[11px] text-ink-subtle">Searching…</span>
+            <ul
+              v-if="showDrugDropdown"
+              class="overflow-y-auto absolute z-30 mt-1 w-full max-h-60 bg-white rounded-lg border shadow-lg border-line"
+            >
+              <li
+                v-for="d in drugResults"
+                :key="d.drugUuid || d.drugCode || d.drugName"
+                @mousedown.prevent="pickDrug(d)"
+                class="flex gap-3 justify-between items-center px-3 py-2 text-sm cursor-pointer hover:bg-error-soft"
+              >
+                <span class="min-w-0 truncate">
+                  <span class="font-medium text-ink">{{ d.drugName || d.name }}</span>
+                  <span v-if="d.drugCode" class="ml-1 text-xs text-ink-subtle">{{ d.drugCode }}</span>
+                </span>
+                <span v-if="d.price != null" class="text-xs font-semibold whitespace-nowrap text-ink-muted">{{ formatCurrency(d.price) }}</span>
+              </li>
+            </ul>
           </div>
 
           <div class="lg:col-span-1">

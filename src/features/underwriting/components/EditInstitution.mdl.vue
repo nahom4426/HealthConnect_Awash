@@ -38,13 +38,16 @@ function update({ values }) {
     address2: values.address2 || '', // subCity
     address3: values.address3 || '', // city
     state: values.state || 'Addis Ababa',
-    latitude: values.latitude || 9.145,
-    longitude: values.longitude || 40.4897,
+    // The map location isn't a form field: keep the stored one instead of resetting it
+    latitude: values.latitude || data.value.latitude || 9.145,
+    longitude: values.longitude || data.value.longitude || 40.4897,
     cashPeriodLimitPerDay: Number(values.cashPeriodLimitPerDay) || 90,
-    status: 'ACTIVE',
+    // Editing details must not reactivate an inactive institution
+    status: data.value.status || 'ACTIVE',
     institutionUuid: data.value.institutionUuid
   };
 
+  if (updateReq.pending.value) return;
   updateReq.send(
     () => updateInstitutionById(data.value.institutionUuid, payload),
     (res) => {
@@ -52,6 +55,8 @@ function update({ values }) {
         institutionStore.updateInstitution(data.value.institutionUuid, payload);
         toasted(res.success, 'Institution updated successfully', res.error);
         closeModal();
+      } else {
+        toasted(false, '', res.error || 'Could not update the institution');
       }
     }
   );

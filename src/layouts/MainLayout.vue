@@ -120,7 +120,7 @@ const filteredNavs = computed(() => {
 
   // Helper to check if user has a specific privilege
   const hasPrivilege = (privilege) => {
-    if (userRole === "Super Admin" || effectivePrivileges.includes("All Privileges")) {
+    if (userRole === "Super Admin" || effectivePrivileges.includes("All Privileges") || effectivePrivileges.includes("ROLE_All Privileges")) {
       return true;
     }
     return effectivePrivileges.includes(`ROLE_${privilege}`) || 
@@ -130,7 +130,7 @@ const filteredNavs = computed(() => {
   // Helper to check if user has ALL required privileges (AND logic)
   const hasAllPrivileges = (requiredPrivileges) => {
     if (!requiredPrivileges || requiredPrivileges.length === 0) return true;
-    if (userRole === "Super Admin" || effectivePrivileges.includes("All Privileges")) {
+    if (userRole === "Super Admin" || effectivePrivileges.includes("All Privileges") || effectivePrivileges.includes("ROLE_All Privileges")) {
       return true;
     }
     return requiredPrivileges.every(priv => hasPrivilege(priv));
@@ -139,7 +139,7 @@ const filteredNavs = computed(() => {
   // Helper to check if user has ANY required privileges (OR logic)
   const hasAnyPrivilege = (requiredPrivileges) => {
     if (!requiredPrivileges || requiredPrivileges.length === 0) return true;
-    if (userRole === "Super Admin" || effectivePrivileges.includes("All Privileges")) {
+    if (userRole === "Super Admin" || effectivePrivileges.includes("All Privileges") || effectivePrivileges.includes("ROLE_All Privileges")) {
       return true;
     }
     return requiredPrivileges.some(priv => hasPrivilege(priv));

@@ -180,7 +180,9 @@ export function formatCurrency(currencyValue) {
   const currencyFormat = new Intl.NumberFormat("am-ET", {
     style: "currency",
     currency: "ETB",
-  }).format(parseInt(currencyValue));
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(currencyValue) || 0);
   return currencyFormat;
 }
 

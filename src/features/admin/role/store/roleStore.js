@@ -12,7 +12,7 @@ export const useRoles = defineStore("allRoleStore", () => {
     return roles.value;
   }
   function add(data) {
-    return roles.value.push(add);
+    return roles.value.push(data);
   }
 
   function update(id, data) {

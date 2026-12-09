@@ -6,7 +6,7 @@ import icons from "@/utils/icons";
 import { onUnmounted } from 'vue';
 import { onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { toasted } from '@/utils/utils';
+import { toasted, formatCurrency } from '@/utils/utils';
 import { approveContractStatus } from '@/features/provider_contracts/api/contractApi';
 import { useProcessClaimByInstitutionBatch } from '../store/processClaimByInstitutionBatchStore';
 
@@ -218,7 +218,7 @@ function getInstitutionName(row) {
       
       <!-- Total Amount Column -->
       <div v-else-if="key === 'totalAmount'" class="flex flex-col">
-        <span class="text-sm font-bold text-ink">${{ row.totalAmount?.toLocaleString() || '0.00' }}</span>
+        <span class="text-sm font-bold text-ink">{{ formatCurrency(row.totalAmount || 0) }}</span>
         <span class="text-xs text-ink-subtle">Total Claim</span>
       </div>
       

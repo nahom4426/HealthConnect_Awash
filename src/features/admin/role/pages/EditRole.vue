@@ -88,8 +88,8 @@ function update({ values }) {
 
                 const isCurrentUsersRole = Boolean(
                     (currentUserRoleUuid && String(currentUserRoleUuid) === String(roleUuid)) ||
-                    (currentUserRoleName && editedRoleName && String(currentUserRoleName) === String(editedRoleName)) ||
-                    (!currentUserRoleUuid && !currentUserRoleName)
+                    // match by name only when the stored user has no roleUuid; an unknown role is NOT assumed to be ours
+                    (!currentUserRoleUuid && currentUserRoleName && editedRoleName && String(currentUserRoleName) === String(editedRoleName))
                 );
 
                 if (currentUserUuid && isCurrentUsersRole) {

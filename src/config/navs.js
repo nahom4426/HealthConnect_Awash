@@ -532,7 +532,7 @@ export default [
         },
       },
       {
-        path: "/expired_contracts",
+        path: "/expired_contract", // provider contracts' page (/expired_contracts is underwriting's)
         badge: { kind: "changeRequests", contractStatuses: ["EXPIRED"] },
         name: "Expired Contracts",
         icon: `

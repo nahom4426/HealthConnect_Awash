@@ -24,7 +24,8 @@ function checkPrivilage(el, { value, modifiers }) {
   }
 
   // Super Admin has all privileges
-  if (user?.privileges.includes("All Privileges") || user?.roleName === 'Super Admin') {
+  const owned = user?.privileges || [];
+  if (owned.includes("All Privileges") || owned.includes("ROLE_All Privileges") || user?.roleName === 'Super Admin') {
     el.style.display = '';
     return;
   }

@@ -218,11 +218,12 @@
                         </template>
                       </label>
 
+                      <!-- Only a newly picked photo can be discarded; there is no server-side "remove photo" -->
                       <button
-                        v-if="editingDependentPhotoPreview || dependent.profile || dependent.profilePictureBase64 || dependent.photoUrl"
-                        @click.stop="editingDependentPhotoPreview = null; editingDependent.profile = null"
+                        v-if="editingDependentPhotoPreview"
+                        @click.stop="editingDependentPhotoPreview = null"
                         class="absolute -top-2 -right-2 p-0.5 text-error bg-white rounded-full shadow-md hover:text-error-strong"
-                        title="Remove image"
+                        title="Discard new photo"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -634,6 +635,8 @@ function startEdit(dependent) {
     age: typeof dependent.age === 'number' ? dependent.age : (typeof derivedAge === 'number' ? derivedAge : null),
     gender: normalizeGender(dependent.gender) === 'female' ? 'Female' : 'Male',
   };
+  // Remember the age shown, so an edited age can replace the stored birth date
+  editingDependent.value.originalAge = editingDependent.value.age;
   editingDependentPhotoPreview.value = null;
 }
 
@@ -644,6 +647,7 @@ function cancelEdit() {
 }
 
 async function updateDependent({ values }) {
+  if (isUpdating.value) return;
   if (!values.fullName || String(values.fullName).trim() === '') {
     toasted(false, '', 'Full name is required');
     return;
@@ -654,9 +658,14 @@ async function updateDependent({ values }) {
     return;
   }
 
-  const nameParts = values.fullName?.split(' ') || [];
-  let birthDateValue = nullIfEmpty(toIsoFromDateInput(values.birthDate) || values.birthDate);
-  if (!birthDateValue && values.age !== null && values.age !== undefined && values.age !== '') {
+  // Split on any whitespace; words after the father's name all go into the grandfather's name
+  const nameParts = String(values.fullName || '').trim().split(/\s+/);
+  if (nameParts.length > 3) nameParts.splice(2, nameParts.length - 2, nameParts.slice(2).join(' '));
+  const hasAge = values.age !== null && values.age !== undefined && values.age !== '';
+  const ageChanged = hasAge && Number(values.age) !== Number(values.originalAge);
+  // The edit row only shows Age: a changed age replaces the stored birth date
+  let birthDateValue = ageChanged ? null : nullIfEmpty(toIsoFromDateInput(values.birthDate) || values.birthDate);
+  if (!birthDateValue && hasAge) {
     const birthDate = new Date();
     birthDate.setFullYear(birthDate.getFullYear() - Number(values.age));
     birthDateValue = birthDate.toISOString();
@@ -678,13 +687,12 @@ async function updateDependent({ values }) {
   const formData = new FormData();
   formData.append('dependantRequest', JSON.stringify(dependantRequest));
 
-  if (editingDependentPhotoPreview.value?.startsWith('data:')) {
-    const blob = await fetch(editingDependentPhotoPreview.value).then((res) => res.blob());
-    formData.append('profile', blob, 'profile.jpg');
-  }
-
-  isUpdating.value = true;
+  isUpdating.value = true; // before the photo is prepared, so a second click can't send twice
   try {
+    if (editingDependentPhotoPreview.value?.startsWith('data:')) {
+      const blob = await fetch(editingDependentPhotoPreview.value).then((res) => res.blob());
+      formData.append('profile', blob, 'profile.jpg');
+    }
     const response = await updatedependant(values.dependantUuid, formData);
     if (response.success) {
       toasted(true, 'Dependent updated successfully', '');

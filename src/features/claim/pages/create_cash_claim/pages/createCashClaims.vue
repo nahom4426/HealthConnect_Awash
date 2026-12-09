@@ -43,22 +43,34 @@ const comment = ref("");
 const selectedContract = ref(null);
 const sortBy = ref('insuredName');
 const sortDirection = ref('asc');
-const currentDate = new Date();
-const previousMonthDate = new Date(currentDate.setMonth(currentDate.getMonth() - 1));
-const fromDate = ref(previousMonthDate.toISOString().split("T")[0]);
-const toDate = ref(new Date().toISOString().split("T")[0]);
+// Local calendar dates (toISOString is UTC, which is "yesterday" before 03:00 in Ethiopia)
+function localISODate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+const now = new Date();
+// Same day last month, clamped to that month's length (31 Mar -> 28/29 Feb, not 3 Mar)
+const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+lastMonth.setDate(Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate()));
+const fromDate = ref(localISODate(lastMonth));
+const toDate = ref(localISODate(now));
 
 /* request helper */
 const requestClaimReq = useApiRequest();
 
 /* computed guards */
-const isReadyToGenerate = computed(() => (isCredit.value ? !!contractUuid.value : !!institutionUuid.value));
+// Credit claims are per provider AND institution; cash claims per institution
+const isReadyToGenerate = computed(() =>
+  isCredit.value ? !!contractUuid.value && !!institutionUuid.value : !!institutionUuid.value
+);
 
-// Query for the not-claimed services: by provider contract (credit) or institution (cash)
+// Generation takes every not-claimed service in the range, not just the first page
+const GENERATE_PAGE = { page: 1, limit: 10000 };
+
+// Query for the not-claimed services: by provider contract + institution (credit) or institution (cash)
 const queryParams = computed(() =>
   isCredit.value
-    ? { contractUuid: contractUuid.value, providerUuid: providerUuid.value, itemType: itemType.value, serviceType: serviceType.value, fromDate: fromDate.value, toDate: toDate.value }
-    : { institutionUuid: institutionUuid.value, itemType: itemType.value, serviceType: serviceType.value, fromDate: fromDate.value, toDate: toDate.value }
+    ? { ...GENERATE_PAGE, contractUuid: contractUuid.value, providerUuid: providerUuid.value, institutionUuid: institutionUuid.value, itemType: itemType.value, serviceType: serviceType.value, fromDate: fromDate.value, toDate: toDate.value }
+    : { ...GENERATE_PAGE, institutionUuid: institutionUuid.value, itemType: itemType.value, serviceType: serviceType.value, fromDate: fromDate.value, toDate: toDate.value }
 );
 
 function handleProviderSelect(row) {
@@ -156,10 +168,14 @@ const submitClaims = async () => {
       first?.providerUUID ||
       first?.providerId;
 
-    // Credit claims are per provider and can span institutions: only send one when they all share it
+    // Credit claims are per provider and institution: the chosen institution, else the rows' shared one
     const rowInstitutions = [...new Set(selectedClaims.value.map((c) => c?.institutionUuid).filter(Boolean))];
+    if (isCredit.value && rowInstitutions.length > 1) {
+      toasted(false, "", "These services belong to more than one institution. Generate the claim per institution.");
+      return;
+    }
     const derivedInstitutionUuid = isCredit.value
-      ? (rowInstitutions.length === 1 ? rowInstitutions[0] : undefined)
+      ? institutionUuid.value || rowInstitutions[0]
       : institutionUuid.value ||
         first?.institutionUuid ||
         first?.institutionUUID ||
@@ -334,8 +350,8 @@ watch(selectedClaims, (newVal) => {
                 />
               </div>
 
-              <!-- Institution (cash claims) -->
-              <div v-else class="flex-1 min-w-0">
+              <!-- Institution (cash claims; credit claims are per provider and institution too) -->
+              <div class="flex-1 min-w-0">
                 <label class="block mb-2 text-sm font-medium text-ink-muted">Institution</label>
                 <SearchSelect
                   v-model="institutionName"
@@ -372,7 +388,7 @@ watch(selectedClaims, (newVal) => {
                   :pending="isGenerating"
                   btn-text="Generate Claims"
                   :disabled="!isReadyToGenerate"
-                  :title="!isReadyToGenerate ? (isCredit ? 'Please select provider' : 'Please select institution') : ''"
+                  :title="!isReadyToGenerate ? (isCredit ? 'Please select provider and institution' : 'Please select institution') : ''"
                   @click="generateClaims(send)"
                   class="w-full md:w-auto"
                 />
@@ -391,7 +407,7 @@ watch(selectedClaims, (newVal) => {
                 <div v-if="isCredit && providerName" class="p-2 mt-2 rounded border bg-primary/5 border-primary/20">
                   <p class="text-sm text-primary-hover"><strong>Provider:</strong> {{ providerName }}</p>
                 </div>
-                <div v-if="!isCredit && institutionName" class="p-2 mt-2 bg-primary/5 rounded border border-primary/20">
+                <div v-if="institutionName" class="p-2 mt-2 bg-primary/5 rounded border border-primary/20">
                   <p class="text-sm text-primary-hover"><strong>Institution:</strong> {{ institutionName }}</p>
                 </div>
               </div>

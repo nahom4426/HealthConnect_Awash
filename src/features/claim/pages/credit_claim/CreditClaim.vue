@@ -140,7 +140,7 @@ function handleContractSelect(result) {
     <DefaultPage v-model="search" :hideSearch="selectedRow ? true : false">
       <!-- Filter Section -->
       <template #header v-if="!selectedRow">
-        <FilterOnDetector :watch="[() => institutionUuid.value, () => contractUuid.value]">
+        <FilterOnDetector :watch="[institutionUuid, contractUuid]">
           <SearchSelect
             placeholder="Filter by Institution"
             :searchCb="(data) => getInstitutionsPolicyByStatus({ ...data, status: Status.ACTIVE })"

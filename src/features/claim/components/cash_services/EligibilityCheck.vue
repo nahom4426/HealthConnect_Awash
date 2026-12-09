@@ -272,6 +272,9 @@ function finish() {
     payerInstitutionContractUuid: selectedContract.value?.payerInstitutionContractUuid,
     beginDate: selectedContract.value?.beginDate,
     endDate: selectedContract.value?.endDate,
+    // The member's own coverage period (can be narrower than the contract's)
+    memberBeginDate: employeeDetails.value?.beginDate,
+    memberEndDate: employeeDetails.value?.endDate,
     cashPeriodLimitPerDay:
       selectedContract.value?.cashPeriodLimitPerDay ??
       selectedInstitution.value?.cashPeriodLimitPerDay,

@@ -48,7 +48,7 @@ function addCashClaim({ values, reset }) {
           ...props.data,
           cashServiceResponses: props.data.cashServices,
           hospital: values.hospital,
-          totalAmount: values.cashServices.reduce((sum, el) => sum + parseInt(el.amount), 0)
+          totalAmount: values.cashServices.reduce((sum, el) => sum + (Number(el.amount) || 0), 0)
         });
         reset();
       }

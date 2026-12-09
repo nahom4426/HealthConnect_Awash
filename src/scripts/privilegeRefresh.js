@@ -314,7 +314,7 @@ export function hasPrivilege(privilege) {
 
   // Super Admin has all privileges
 
-  if (user.privileges?.includes("All Privileges") || user.roleName === 'Super Admin') {
+  if (user.privileges?.includes("All Privileges") || user.privileges?.includes("ROLE_All Privileges") || user.roleName === 'Super Admin') {
 
     return true;
 

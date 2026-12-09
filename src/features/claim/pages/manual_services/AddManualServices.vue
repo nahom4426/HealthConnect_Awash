@@ -86,6 +86,8 @@ function handleEligibilityComplete(payload) {
     cashPeriodLimitPerDay: payload.cashPeriodLimitPerDay,
     beginDate: payload.beginDate,
     endDate: payload.endDate,
+    memberBeginDate: payload.memberBeginDate,
+    memberEndDate: payload.memberEndDate,
   };
   institutionUuid.value = payload.institutionUuid || "";
   contractUuid.value = presetContract.value || contractUuid.value;
@@ -390,25 +392,44 @@ const selectedInstitutionContract = computed(
 const periodDays = computed(() =>
   parsePeriodDays(selectedInstitutionContract.value?.cashPeriodLimitPerDay ?? eligibilityPeriod.value.cashPeriodLimitPerDay)
 );
-const policyBegin = computed(() =>
-  String(selectedInstitutionContract.value?.beginDate || eligibilityPeriod.value.beginDate || "").slice(0, 10)
-);
-const policyEnd = computed(() =>
-  String(selectedInstitutionContract.value?.endDate || eligibilityPeriod.value.endDate || "").slice(0, 10)
-);
+// A backend date as a local YYYY-MM-DD: plain dates, timestamps (UTC → local day) and [y, m, d] arrays
+function localDay(v) {
+  if (!v) return "";
+  if (Array.isArray(v)) {
+    const [y, m, d] = v;
+    return y && m && d ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "";
+  }
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s.slice(0, 10) : toISODate(d);
+}
+// The service date must be inside both the contract period and the member's own coverage period
+const policyBegin = computed(() => {
+  const contractBegin = localDay(selectedInstitutionContract.value?.beginDate || eligibilityPeriod.value.beginDate);
+  const memberBegin = localDay(eligibilityPeriod.value.memberBeginDate);
+  return [contractBegin, memberBegin].filter(Boolean).sort().pop() || "";
+});
+const policyEnd = computed(() => {
+  const contractEnd = localDay(selectedInstitutionContract.value?.endDate || eligibilityPeriod.value.endDate);
+  const memberEnd = localDay(eligibilityPeriod.value.memberEndDate);
+  return [contractEnd, memberEnd].filter(Boolean).sort()[0] || "";
+});
 const minProvidedDate = computed(() => {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - periodDays.value);
   let min = toISODate(d);
   if (policyBegin.value && policyBegin.value > min) min = policyBegin.value;
-  if (originalProvidedDate.value && originalProvidedDate.value < min) min = originalProvidedDate.value;
   return min;
 });
 const maxProvidedDate = computed(() => (policyEnd.value && policyEnd.value < today ? policyEnd.value : today));
-const isProvidedDateOutOfRange = computed(
-  () => !!providedDate.value && (providedDate.value < minProvidedDate.value || providedDate.value > maxProvidedDate.value)
-);
+const isProvidedDateOutOfRange = computed(() => {
+  if (!providedDate.value) return false;
+  // A record being edited may keep its own date, but not move to another out-of-range one
+  if (originalProvidedDate.value && providedDate.value === originalProvidedDate.value) return false;
+  return providedDate.value < minProvidedDate.value || providedDate.value > maxProvidedDate.value;
+});
 
 // Provider, package, date, reference + optional contract / other-provider name / invoice
 const headerGridClass = computed(() => {
@@ -970,7 +991,8 @@ function hydrateFromRecord(data) {
   pendingProvider.value = { contract: data?.contractUuid, uuid: data?.providerUuid, name: data?.providerName };
   providedDate.value = data?.providedDate ? String(data.providedDate).slice(0, 10) : providedDate.value;
   originalProvidedDate.value = data?.providedDate ? String(data.providedDate).slice(0, 10) : "";
-  invoiceNumber.value = data?.invoiceNumber || "";
+  // Saving writes the invoice number into recordNumber, so read it back from there too
+  invoiceNumber.value = data?.invoiceNumber || (isCredit.value ? data?.recordNumber || provided[0]?.recordNumber : "") || "";
   referenceNumber.value = data?.recordNumber || provided[0]?.recordNumber || "";
   items.value = provided.map((it) => ({
     serviceId: it?.serviceId || it?.itemId || null,
@@ -1035,6 +1057,8 @@ function goToCreateClaims() {
         contractUuid: selectedProvider.value?.payerProviderContractUuid || "",
         providerUuid: selectedProvider.value?.providerUuid || "",
         providerName: selectedProvider.value?.providerName || "",
+        // credit claims are per provider and institution
+        institutionUuid: institutionUuid.value || "",
         autoGenerate: "1",
       },
     });

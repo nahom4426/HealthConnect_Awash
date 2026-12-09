@@ -120,7 +120,7 @@ const openMapPicker = () => {
 		/>
       <div>
           <Select
-            name="Customer Class"
+            name="customerClass"
             label="Customer Class"
             v-model="formData.customerClass"
             :options="[
@@ -265,6 +265,7 @@ const openMapPicker = () => {
             />
             <Input
               v-else
+              name="address3"
               v-model="formData.address3"
               :attributes="{
                 placeholder: 'Enter city name',

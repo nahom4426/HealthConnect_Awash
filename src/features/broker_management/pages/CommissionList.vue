@@ -365,8 +365,8 @@ async function doCancelPayment(payment) {
 
   <!-- Status Change Modal -->
   <Teleport to="body">
-    <div v-if="showStatusModal" class="fixed inset-0 bg-ink/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" @click.self="closeStatusModal">
-      <div class="bg-white rounded-2xl w-full max-w-md shadow-xl flex flex-col overflow-hidden">
+    <div v-if="showStatusModal" class="fixed inset-0 bg-ink/50 backdrop-blur-sm z-[1000] flex items-center justify-center p-3 sm:p-6" @click.self="closeStatusModal">
+      <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto ring-1 ring-black/5">
         <!-- Modal Header -->
         <div class="flex items-center justify-between px-6 py-4 border-b border-line">
           <div class="flex items-center gap-3">
@@ -417,8 +417,8 @@ async function doCancelPayment(payment) {
 
   <!-- Settle Commissions Modal -->
   <Teleport to="body">
-    <div v-if="showSettleModal" class="fixed inset-0 bg-ink/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" @click.self="closeSettleModal">
-      <div class="bg-white rounded-2xl w-full max-w-lg shadow-xl flex flex-col overflow-hidden">
+    <div v-if="showSettleModal" class="fixed inset-0 bg-ink/50 backdrop-blur-sm z-[1000] flex items-center justify-center p-3 sm:p-6" @click.self="closeSettleModal">
+      <div class="bg-white rounded-2xl w-full max-w-lg shadow-2xl flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto ring-1 ring-black/5">
         <!-- Modal Header -->
         <div class="flex items-center justify-between px-6 py-4 border-b border-line">
           <div class="flex items-center gap-3">

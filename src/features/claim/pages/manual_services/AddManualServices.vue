@@ -143,7 +143,7 @@ async function findContractOfProvider(providerContract) {
   findingContract.value = true;
   try {
     for (const c of contracts.value) {
-      const res = await getAlreadyMappedActiveProviders(c.payerInstitutionContractUuid);
+      const res = await getAlreadyMappedActiveProviders(c.payerInstitutionContractUuid, { page: 1, limit: 1000 });
       if (toList(res).some((p) => p.payerProviderContractUuid === providerContract)) {
         presetContract.value = c.payerInstitutionContractUuid;
         contractUuid.value = c.payerInstitutionContractUuid;
@@ -158,6 +158,7 @@ async function findContractOfProvider(providerContract) {
 /* ---------- Provider (providers mapped to the contract, or "Other") ---------- */
 const OTHER = "OTHER";
 const providers = ref([]);
+const PROVIDER_PAGE = 100;
 const providerUuid = ref("");
 const otherProviderName = ref("");
 const providersReq = useApiRequest();
@@ -168,7 +169,8 @@ watch(
     providerUuid.value = "";
     if (!id) return;
     providersReq.send(
-      () => getAlreadyMappedActiveProviders(id),
+      // The endpoint pages (25 by default): take the first 100, typing searches the rest
+      () => getAlreadyMappedActiveProviders(id, { page: 1, limit: PROVIDER_PAGE }),
       (res) => {
         providers.value = toList(res);
         applyPendingProvider();
@@ -238,6 +240,36 @@ function onProviderKeydown(e) {
 }
 watch(providerQuery, () => {
   providerHighlight.value = 0;
+});
+
+// Typing asks the server (search=...), so providers beyond the first page can be found;
+// matches are merged into the list, which keeps the current selection resolvable
+const providerSearching = ref(false);
+let providerSearchTimer;
+let providerSearchSeq = 0;
+watch(providerQuery, (q) => {
+  clearTimeout(providerSearchTimer);
+  const term = String(q || '').trim();
+  const id = contractUuid.value;
+  if (!id || term.length < 2) {
+    providerSearching.value = false;
+    return;
+  }
+  providerSearching.value = true;
+  providerSearchTimer = setTimeout(async () => {
+    const seq = ++providerSearchSeq;
+    try {
+      const res = await getAlreadyMappedActiveProviders(id, { page: 1, limit: PROVIDER_PAGE, search: term });
+      if (seq !== providerSearchSeq || id !== contractUuid.value) return;
+      const known = new Set(providers.value.map((p) => p.providerUuid));
+      const fresh = toList(res).filter((p) => p?.providerUuid && !known.has(p.providerUuid));
+      if (fresh.length) providers.value = [...providers.value, ...fresh];
+    } catch {
+      // keep the local matches
+    } finally {
+      if (seq === providerSearchSeq) providerSearching.value = false;
+    }
+  }, 300);
 });
 
 /* ---------- Package (from the patient) ---------- */
@@ -1197,8 +1229,9 @@ function startNextPerson() {
                   role="listbox"
                   class="overflow-y-auto absolute z-40 py-1 mt-1 w-full min-w-[16rem] max-h-64 rounded-lg border shadow-pop bg-surface border-line"
                 >
+                  <li v-if="providerSearching" class="px-3 py-1.5 text-xs text-ink-subtle">Searching all providers…</li>
                   <li
-                    v-if="!filteredProviderOptions.some((o) => o.value !== OTHER)"
+                    v-if="!providerSearching && !filteredProviderOptions.some((o) => o.value !== OTHER)"
                     class="px-3 py-2 text-xs text-ink-subtle"
                   >
                     {{ providerQuery.trim() ? `No provider matches "${providerQuery.trim()}"` : "No providers mapped to this contract" }}

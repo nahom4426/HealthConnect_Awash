@@ -65,10 +65,10 @@ function handleCancel() {
 
 <template>
   <div
-    class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+    class="fixed inset-0 bg-ink/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 z-[1000]"
   >
     <div
-      class="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-auto"
+      class="bg-white rounded-2xl shadow-2xl ring-1 ring-black/5 w-full max-w-4xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-auto"
     >
       <div class="bg-surface-muted p-4 border-b flex justify-between items-center">
         <h1 class="font-medium text-lg">Edit Insured Person</h1>

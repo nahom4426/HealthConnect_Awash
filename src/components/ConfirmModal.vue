@@ -64,7 +64,7 @@ const open = computed({
   <TransitionRoot as="template" :show="open">
     <Dialog
       as="div"
-      class="relative z-[200]"
+      class="relative z-[1000]"
       @close="autoClose ? (open = false) : ''"
     >
       <TransitionChild
@@ -77,7 +77,7 @@ const open = computed({
         leave-to="opacity-0"
       >
         <div
-          class="fixed inset-0 bg-gray-500 bg-opacity-20 transition-opacity"
+          class="fixed inset-0 bg-ink/40 backdrop-blur-sm transition-opacity"
         />
       </TransitionChild>
 

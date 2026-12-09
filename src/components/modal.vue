@@ -44,7 +44,7 @@ const open = computed({
 </script>
 <template>
   <TransitionRoot as="template" :show="open">
-    <Dialog as="div" class="relative z-50">
+    <Dialog as="div" class="relative z-[1000]">
       <TransitionChild
         as="template"
         enter="ease-out duration-300"
@@ -55,7 +55,7 @@ const open = computed({
         leave-to="opacity-0"
       >
         <div
-          class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity"
+          class="fixed inset-0 bg-ink/50 backdrop-blur-sm transition-opacity"
         ></div>
       </TransitionChild>
 
@@ -73,7 +73,7 @@ const open = computed({
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative transform overflow-hidden rounded-lg bg-white px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-fit sm:p-6"
+              class="relative transform overflow-y-auto max-h-[calc(100dvh-2rem)] rounded-2xl bg-white px-4 pb-4 pt-5 text-left shadow-2xl ring-1 ring-black/5 transition-all sm:my-8 sm:w-full sm:max-w-fit sm:p-6"
             >
               <div class="sm:flex sm:items-start sm:flex-col px-6">
                 <div

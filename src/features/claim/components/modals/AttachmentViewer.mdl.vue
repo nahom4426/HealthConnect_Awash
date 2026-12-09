@@ -1,11 +1,11 @@
 <template>
-  <div class="overflow-y-auto fixed inset-0 z-50">
+  <div class="overflow-y-auto fixed inset-0 z-[1000]">
     <div class="flex justify-center items-center p-4 min-h-screen">
       <!-- Overlay -->
-      <div class="fixed inset-0 bg-black/50" @click="closeModal()"></div>
+      <div class="fixed inset-0 bg-ink/50 backdrop-blur-sm" @click="closeModal()"></div>
       
       <!-- Modal -->
-      <div class="overflow-hidden relative z-10 w-full max-w-4xl bg-white rounded-xl shadow-2xl">
+      <div class="overflow-hidden relative z-10 w-full max-w-4xl bg-white rounded-2xl shadow-2xl ring-1 ring-black/5">
         <!-- Header -->
         <div class="flex justify-between items-center p-4 border-b">
           <div class="flex gap-4 items-center">

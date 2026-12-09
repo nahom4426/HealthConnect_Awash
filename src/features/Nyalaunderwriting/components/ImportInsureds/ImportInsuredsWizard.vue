@@ -62,14 +62,14 @@ function progressWidth() {
 <template>
   <!-- Backdrop -->
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center p-4"
+    class="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-6"
     style="background: rgba(0,0,0,0.5); backdrop-filter: blur(2px);"
     @click.self="handleClose"
   >
     <!-- Modal Card -->
     <div
       class="relative bg-white rounded-2xl shadow-2xl w-full flex flex-col"
-      style="max-width: 900px; max-height: 90vh;"
+      style="max-width: 900px; max-height: calc(100dvh - 2rem);"
       @click.stop
     >
 

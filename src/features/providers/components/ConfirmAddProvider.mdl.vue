@@ -51,7 +51,7 @@ function confirmAdd() {
 </script>
 
 <template>
-   <div class="flex fixed inset-0 z-50 justify-center items-center p-4 bg-black/50">
+   <div class="flex fixed inset-0 z-[1000] justify-center items-center p-3 sm:p-6 bg-ink/50 backdrop-blur-sm">
   <ModalParent id="confirm-add-provider-modal">
     <NewFormParent
       class="p-2 m-2"

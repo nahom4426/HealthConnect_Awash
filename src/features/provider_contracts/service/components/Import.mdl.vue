@@ -512,7 +512,7 @@ const title = importType.value === "drug"
 </script>
 
 <template>
-  <div class="flex fixed inset-0 z-50 justify-center items-center p-4 bg-black/50">
+  <div class="flex fixed inset-0 z-[1000] justify-center items-center p-3 sm:p-6 bg-ink/50 backdrop-blur-sm">
     <ModalParent id="import-modal">
       <NewFormParent size="mdd" class="flex flex-col bg-white rounded-xl shadow-2xl max-h-[90vh] overflow-hidden">
         <div class="overflow-y-auto overflow-x-hidden p-6 space-y-6 custom-scrollbar">

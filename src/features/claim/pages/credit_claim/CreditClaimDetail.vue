@@ -306,9 +306,9 @@ function goBack() {
       </div> -->
     </div>
 
-    <div v-if="showAuthorizationModal" class="flex fixed inset-0 z-50 justify-center items-center p-4 bg-black/45">
-      <div class="overflow-hidden w-full max-w-2xl bg-white rounded-lg shadow-xl">
-        <div class="flex justify-between items-start px-6 py-4 border-b">
+    <div v-if="showAuthorizationModal" class="flex fixed inset-0 z-[1000] justify-center items-center p-3 sm:p-6 bg-ink/50 backdrop-blur-sm">
+      <div class="flex overflow-hidden flex-col w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] bg-white rounded-2xl shadow-2xl ring-1 ring-black/5">
+        <div class="flex shrink-0 justify-between items-start px-6 py-4 border-b border-line">
           <div>
             <h3 class="text-lg font-semibold text-ink">Authorization Details</h3>
             <p class="text-sm text-ink-subtle">View authorization information for this item.</p>
@@ -316,7 +316,7 @@ function goBack() {
           <Button size="sm" type="link" @click="showAuthorizationModal = false">Close</Button>
         </div>
 
-        <div class="p-6">
+        <div class="overflow-y-auto flex-1 p-6 min-h-0">
           <div v-if="authorizationLoading" class="text-sm text-ink-muted">Loading...</div>
           <div v-else-if="authorizationError" class="text-sm text-error">{{ authorizationError }}</div>
           <div v-else class="text-sm">

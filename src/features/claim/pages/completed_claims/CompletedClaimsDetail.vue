@@ -712,7 +712,9 @@ const totals = computed(() => {
               <datalist id="processing-sheet-claimants">
                 <option v-for="n in claimantNames" :key="n" :value="n" />
               </datalist>
-              <div class="relative mt-5" style="width: 85%">
+              <!-- Shown only once a rejected bill is added -->
+              <button v-if="!sheetDraft.rejected.length" class="mt-4 sheet-add" @click="addRejectedBill">+ Add rejected bill</button>
+              <div v-else class="relative mt-5" style="width: 85%">
                 <p class="font-bold text-center" style="margin-left: 29%; width: 24%">Rejected bills</p>
                 <table class="w-full sheet-table">
                   <colgroup>
@@ -738,7 +740,6 @@ const totals = computed(() => {
                         >✕</button>
                       </td>
                     </tr>
-                    <tr v-if="!sheetDraft.rejected.length"><td>&nbsp;</td><td></td><td></td></tr>
                   </tbody>
                   <tfoot>
                     <tr>

@@ -320,55 +320,58 @@ export async function exportProcessingSheetExcel(sheet, fileName = "Claim_Proces
     }
   }
 
-  // Rejected bills: title over the Amount column, as on the signed sheet
-  r += 2;
-  const rb = ws.getRow(r);
-  rb.getCell(2).value = "Rejected bills";
-  rb.getCell(2).font = font(12, true);
-  rb.getCell(2).alignment = { horizontal: "center" };
+  // Rejected bills appear only when there are some
+  if (rejected.length) {
+    // Rejected bills: title over the Amount column, as on the signed sheet
+    r += 2;
+    const rb = ws.getRow(r);
+    rb.getCell(2).value = "Rejected bills";
+    rb.getCell(2).font = font(12, true);
+    rb.getCell(2).alignment = { horizontal: "center" };
 
-  r += 1;
-  ws.mergeCells(r, 3, r, 4);
-  const rh = ws.getRow(r);
-  rh.height = 15.75;
-  [["Name of Claimant", 1], ["Amount", 2], ["Reason", 3]].forEach(([t, col]) => {
-    const c = rh.getCell(col);
-    c.value = t;
-    c.font = font(12, true);
-    c.fill = headFill;
-    c.alignment = { horizontal: col === 1 ? "left" : "center", vertical: "middle" };
-  });
-  for (let i = 1; i <= 4; i++) rh.getCell(i).border = box;
-
-  const firstRej = r + 1;
-  const rejRows = rejected.length ? rejected : [null];
-  for (const x of rejRows) {
     r += 1;
     ws.mergeCells(r, 3, r, 4);
-    const row = ws.getRow(r);
-    row.height = 15.75;
-    row.getCell(1).value = x ? clean(x.name) : "";
-    row.getCell(2).value = x ? num(x.amount) : null;
-    row.getCell(2).numFmt = ACCOUNTING;
-    row.getCell(3).value = x ? clean(x.reason) : "";
-    row.getCell(3).alignment = { wrapText: true, vertical: "top" };
-    for (let i = 1; i <= 4; i++) {
-      row.getCell(i).font = font(12);
-      row.getCell(i).border = box;
-    }
-  }
-  const lastRej = r;
+    const rh = ws.getRow(r);
+    rh.height = 15.75;
+    [["Name of Claimant", 1], ["Amount", 2], ["Reason", 3]].forEach(([t, col]) => {
+      const c = rh.getCell(col);
+      c.value = t;
+      c.font = font(12, true);
+      c.fill = headFill;
+      c.alignment = { horizontal: col === 1 ? "left" : "center", vertical: "middle" };
+    });
+    for (let i = 1; i <= 4; i++) rh.getCell(i).border = box;
 
-  r += 1;
-  ws.mergeCells(r, 3, r, 4);
-  const rt = ws.getRow(r);
-  rt.height = 16.5;
-  rt.getCell(1).value = "Total";
-  rt.getCell(1).font = font(12, true);
-  rt.getCell(2).value = { formula: `SUM(B${firstRej}:B${lastRej})`, result: totals.rejected };
-  rt.getCell(2).numFmt = ACCOUNTING;
-  rt.getCell(2).font = font(12, true);
-  for (let i = 1; i <= 4; i++) rt.getCell(i).border = box;
+    const firstRej = r + 1;
+    const rejRows = rejected;
+    for (const x of rejRows) {
+      r += 1;
+      ws.mergeCells(r, 3, r, 4);
+      const row = ws.getRow(r);
+      row.height = 15.75;
+      row.getCell(1).value = x ? clean(x.name) : "";
+      row.getCell(2).value = x ? num(x.amount) : null;
+      row.getCell(2).numFmt = ACCOUNTING;
+      row.getCell(3).value = x ? clean(x.reason) : "";
+      row.getCell(3).alignment = { wrapText: true, vertical: "top" };
+      for (let i = 1; i <= 4; i++) {
+        row.getCell(i).font = font(12);
+        row.getCell(i).border = box;
+      }
+    }
+    const lastRej = r;
+
+    r += 1;
+    ws.mergeCells(r, 3, r, 4);
+    const rt = ws.getRow(r);
+    rt.height = 16.5;
+    rt.getCell(1).value = "Total";
+    rt.getCell(1).font = font(12, true);
+    rt.getCell(2).value = { formula: `SUM(B${firstRej}:B${lastRej})`, result: totals.rejected };
+    rt.getCell(2).numFmt = ACCOUNTING;
+    rt.getCell(2).font = font(12, true);
+    for (let i = 1; i <= 4; i++) rt.getCell(i).border = box;
+  }
 
   r += 2;
   signatureLines(sheet).forEach((line, i) => {
@@ -475,36 +478,40 @@ async function buildPdf(sheet) {
   });
   y = doc.lastAutoTable.finalY + 18;
 
-  if (y > pageH - 170) {
-    doc.addPage();
-    y = 56;
+  // Rejected bills appear only when there are some
+  if (rejected.length) {
+    if (y > pageH - 170) {
+      doc.addPage();
+      y = 56;
+    }
+    // "Rejected bills" title over the Amount column
+    doc.setFont("times", "bold");
+    doc.setFontSize(11);
+    doc.text("Rejected bills", left + colW[0] + colW[1] / 2, y, { align: "center" });
+    y += 4;
+
+    autoTable(doc, {
+      ...common,
+      startY: y,
+      tableWidth: colW[0] + colW[1] + colW[2] + colW[3],
+      head: [[
+        { content: "Name of Claimant", styles: { halign: "left" } },
+        { content: "Amount", styles: { halign: "center" } },
+        { content: "Reason", styles: { halign: "center" } },
+      ]],
+      body: rejected.map((x) => (x ? [clean(x.name), money(x.amount), clean(x.reason)] : ["", "", ""])),
+      foot: [["Total", { content: money(totals.rejected), styles: { halign: "right" } }, ""]],
+      showFoot: "lastPage",
+      columnStyles: {
+        0: { cellWidth: colW[0] },
+        1: { cellWidth: colW[1], halign: "right" },
+        2: { cellWidth: colW[2] + colW[3] },
+      },
+    });
+    y = doc.lastAutoTable.finalY + 26;
   }
-  // "Rejected bills" title over the Amount column
-  doc.setFont("times", "bold");
-  doc.setFontSize(11);
-  doc.text("Rejected bills", left + colW[0] + colW[1] / 2, y, { align: "center" });
-  y += 4;
 
-  autoTable(doc, {
-    ...common,
-    startY: y,
-    tableWidth: colW[0] + colW[1] + colW[2] + colW[3],
-    head: [[
-      { content: "Name of Claimant", styles: { halign: "left" } },
-      { content: "Amount", styles: { halign: "center" } },
-      { content: "Reason", styles: { halign: "center" } },
-    ]],
-    body: (rejected.length ? rejected : [null]).map((x) => (x ? [clean(x.name), money(x.amount), clean(x.reason)] : ["", "", ""])),
-    foot: [["Total", { content: money(totals.rejected), styles: { halign: "right" } }, ""]],
-    showFoot: "lastPage",
-    columnStyles: {
-      0: { cellWidth: colW[0] },
-      1: { cellWidth: colW[1], halign: "right" },
-      2: { cellWidth: colW[2] + colW[3] },
-    },
-  });
-  y = doc.lastAutoTable.finalY + 26;
-
+  if (!rejected.length) y += 12; // signatures keep their distance from the claims table
   if (y > pageH - 70) {
     doc.addPage();
     y = 60;

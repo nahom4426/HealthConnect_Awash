@@ -900,8 +900,8 @@ onMounted(async () => {
     </div>
 
     <!-- Image Modal -->
-    <div v-if="showImageModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50">
-      <div class="relative w-full max-w-4xl max-h-[90vh] bg-white rounded-lg shadow-2xl flex flex-col">
+    <div v-if="showImageModal" class="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-6 bg-ink/50 backdrop-blur-sm">
+      <div class="relative w-full max-w-4xl max-h-[calc(100dvh-2rem)] bg-white rounded-2xl shadow-2xl ring-1 ring-black/5 flex flex-col">
         <!-- Modal Header -->
         <div class="flex justify-between items-center p-4 border-b border-line">
           <h2 class="text-lg font-semibold text-ink">{{ imageFileName?.split('/').pop() }}</h2>

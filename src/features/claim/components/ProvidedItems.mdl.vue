@@ -321,9 +321,9 @@ async function performAction(action) {
 </script>
 
 <template>
-  <div class="flex fixed inset-0 z-50 justify-center items-center p-4 bg-black/45">
-    <div class="overflow-hidden w-full max-w-6xl bg-white rounded-lg shadow-xl">
-      <div class="flex gap-4 justify-between items-start px-6 py-4 border-b">
+  <div class="flex fixed inset-0 z-[1000] justify-center items-center p-3 sm:p-6 bg-ink/50 backdrop-blur-sm">
+    <div class="flex overflow-hidden flex-col w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] bg-white rounded-2xl shadow-2xl ring-1 ring-black/5">
+      <div class="flex shrink-0 gap-4 justify-between items-start px-6 py-4 border-b border-line">
         <div class="flex gap-3 items-center">
           <div class="flex justify-center items-center w-12 h-12 text-white bg-gradient-to-br rounded-md from-primary to-secondary">
             <span v-html="icons.box" class="w-6 h-6"></span>
@@ -352,7 +352,7 @@ async function performAction(action) {
         </div>
       </div>
 
-      <div class="p-4">
+      <div class="overflow-y-auto flex-1 p-4 min-h-0">
         <div class="overflow-auto">
           <Table
             :pending="false"
@@ -500,7 +500,7 @@ async function performAction(action) {
         </div>
       </div>
 
-      <div class="flex justify-between items-center px-6 py-4 bg-surface-muted border-t">
+      <div class="flex flex-wrap shrink-0 gap-3 justify-between items-center px-6 py-4 bg-surface-muted border-t border-line">
         <div class="flex gap-3 items-center">
           <div class="text-sm text-ink-muted">Items: <span class="font-medium">{{ localItems.length }}</span></div>
           <Button
@@ -541,9 +541,9 @@ async function performAction(action) {
   </div>
 
   <!-- Authorization Details Modal -->
-  <div v-if="showAuthorizationModal" class="flex fixed inset-0 z-50 justify-center items-center p-4 bg-black/45">
-    <div class="overflow-hidden w-full max-w-2xl bg-white rounded-lg shadow-xl">
-      <div class="flex justify-between items-start px-6 py-4 border-b">
+  <div v-if="showAuthorizationModal" class="flex fixed inset-0 z-[1000] justify-center items-center p-3 sm:p-6 bg-ink/50 backdrop-blur-sm">
+    <div class="flex overflow-hidden flex-col w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] bg-white rounded-2xl shadow-2xl ring-1 ring-black/5">
+      <div class="flex shrink-0 justify-between items-start px-6 py-4 border-b border-line">
         <div>
           <h3 class="text-lg font-semibold text-ink">Authorization Details</h3>
           <p class="text-sm text-ink-subtle">View authorization information for this item.</p>
@@ -551,7 +551,7 @@ async function performAction(action) {
         <Button size="sm" type="link" @click="showAuthorizationModal = false">Close</Button>
       </div>
 
-      <div class="p-6">
+      <div class="overflow-y-auto flex-1 p-6 min-h-0">
         <div v-if="authorizationLoading" class="text-sm text-ink-muted">Loading...</div>
         <div v-else-if="authorizationError" class="text-sm text-error">{{ authorizationError }}</div>
         <div v-else class="text-sm">
@@ -562,9 +562,9 @@ async function performAction(action) {
   </div>
 
   <!-- Reject Item Modal -->
-  <div v-if="showRejectItemModal" class="flex fixed inset-0 z-50 justify-center items-center p-4 bg-black/45">
-    <div class="overflow-hidden w-full max-w-xl bg-white rounded-lg shadow-xl">
-      <div class="flex justify-between items-start px-6 py-4 border-b">
+  <div v-if="showRejectItemModal" class="flex fixed inset-0 z-[1000] justify-center items-center p-3 sm:p-6 bg-ink/50 backdrop-blur-sm">
+    <div class="flex overflow-hidden flex-col w-full max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] bg-white rounded-2xl shadow-2xl ring-1 ring-black/5">
+      <div class="flex shrink-0 justify-between items-start px-6 py-4 border-b border-line">
         <div>
           <h3 class="text-lg font-semibold text-ink">Reject Provided Service</h3>
           <p class="text-sm text-ink-subtle">Add a reason and reject this single item.</p>
@@ -572,7 +572,7 @@ async function performAction(action) {
         <Button size="sm" type="link" @click="closeRejectItemModal">Close</Button>
       </div>
 
-      <div class="p-6">
+      <div class="overflow-y-auto flex-1 p-6 min-h-0">
         <div class="p-4 bg-surface-muted rounded-lg border">
           <div class="text-sm font-medium text-ink">{{ rejectTargetItem?.itemName || '-' }}</div>
           <div class="mt-1 text-xs text-ink-subtle">Item ID: {{ rejectTargetItem?.itemId || '-' }}</div>
@@ -596,7 +596,7 @@ async function performAction(action) {
         </div>
       </div>
 
-      <div class="flex gap-3 justify-end px-6 py-4 bg-surface-muted border-t">
+      <div class="flex shrink-0 gap-3 justify-end px-6 py-4 bg-surface-muted border-t border-line">
         <Button type="secondary" @click="closeRejectItemModal">Cancel</Button>
         <Button
           type="danger"

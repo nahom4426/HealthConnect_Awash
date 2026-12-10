@@ -5,6 +5,7 @@ import DefaultPage from '@/components/DefaultPage.vue';
 import { getReportsList, executeReport } from '@/features/analytics/api/analyticsApi';
 import ReportParamForm from '@/features/analytics/components/ReportParamForm.vue';
 import ReportResultTable from '@/features/analytics/components/ReportResultTable.vue';
+import { useToast } from '@/toast/store/toast';
 
 const route = useRoute();
 
@@ -187,14 +188,26 @@ function handlePageSizeChange(size: number) {
   runReport(dynLastParams.value, 0);
 }
 
+const EXPORT_MAX_ROWS = 100000;
+const { addToast } = useToast();
+
 async function exportDynReport() {
   if (!selectedReport.value || dynExporting.value || !dynColumns.value.length) return;
   dynExporting.value = true;
   try {
-    const res = await executeReport(selectedReport.value.reportUuid, dynLastParams.value, 0, 10000);
+    // One page holding every row; the backend allows up to 100,000 when exportAll is set
+    const res = await executeReport(selectedReport.value.reportUuid, dynLastParams.value, 1, EXPORT_MAX_ROWS, true);
     const columns: string[] = res?.columns || dynColumns.value;
     const allRows: Record<string, any>[] = res?.data?.content || dynRows.value;
     if (!allRows.length) return;
+    const totalRows = Number(res?.data?.totalElements ?? allRows.length);
+    if (totalRows > allRows.length) {
+      addToast({
+        type: 'error',
+        title: 'Export incomplete',
+        message: `Export holds the first ${allRows.length.toLocaleString()} of ${totalRows.toLocaleString()} rows. Narrow the filters to export the rest.`,
+      });
+    }
 
     const ExcelJS = await import('exceljs');
     const workbook = new ExcelJS.Workbook();

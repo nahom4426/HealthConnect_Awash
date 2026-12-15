@@ -17,7 +17,10 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "view-items", "bulk", "action"]);
 
 const idOf = (row) => row?.serviceProvidedUuid;
-const insuredOf = (row) => (row?.insuredName || "").trim() || (row?.dependantName || "").trim() || "—";
+// The patient: the dependant when the service was for one, otherwise the insured
+const isDependant = (row) => /^DEPEND[AE]NT$/i.test(row?.personType || "") || !!(row?.dependantName || "").trim();
+const insuredOf = (row) =>
+  (isDependant(row) && (row?.dependantName || "").trim()) || (row?.insuredName || "").trim() || "—";
 const itemsOf = (row) => (Array.isArray(row?.providedItemResponses) ? row.providedItemResponses.length : 0);
 const initials = (name) =>
   String(name || "?")
@@ -222,7 +225,8 @@ const selectedTotal = computed(() =>
                   <div class="min-w-0">
                     <p class="font-medium truncate text-ink">{{ insuredOf(row) }}</p>
                     <p class="text-xs truncate text-ink-subtle">
-                      {{ row?.personType === "DEPENDANT" || row?.dependantUuid ? "Dependant" : "Principal" }}
+                      <template v-if="isDependant(row)">Dependant of {{ (row?.insuredName || "").trim() || "—" }}</template>
+                      <template v-else>Principal</template>
                       <template v-if="row?.providerName"> · {{ row.providerName }}</template>
                     </p>
                   </div>

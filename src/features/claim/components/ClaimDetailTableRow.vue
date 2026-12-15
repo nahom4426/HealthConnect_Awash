@@ -85,11 +85,12 @@ function getNestedValue(obj, path) {
           <i v-html="icons.user" class="w-4 h-4 text-success"></i>
         </div>
         <div>
+          <!-- The patient: the dependant when the service was for one, otherwise the insured -->
           <p class="text-sm font-medium text-ink">
-            {{ row.insuredName || row.dependantName || 'N/A' }}
+            {{ (row.dependantName || '').trim() || (row.insuredName || '').trim() || 'N/A' }}
           </p>
-          <p v-if="row.dependantName" class="text-xs text-ink-subtle">
-            (Dependant)
+          <p v-if="(row.dependantName || '').trim()" class="text-xs text-ink-subtle">
+            Dependant of {{ (row.insuredName || '').trim() || '—' }}
           </p>
         </div>
       </div>

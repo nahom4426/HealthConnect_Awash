@@ -29,12 +29,13 @@ export function getReportsList(params = {}) {
  * @param {string} reportUuid - The report UUID
  * @param {Object} params - Report parameters (key-value map)
  * @param {number} page - Page number (0-indexed)
- * @param {number} pageSize - Page size
+ * @param {number} pageSize - Page size (the backend caps it at 500 unless exportAll)
+ * @param {boolean} exportAll - Export: the backend allows up to 100,000 rows in one page
  */
-export function executeReport(reportUuid, params = {}, page = 0, pageSize = 20) {
+export function executeReport(reportUuid, params = {}, page = 0, pageSize = 20, exportAll = false) {
   return api.addAuthenticationHeader().post(
     `/claimconnect/reports/${reportUuid}/execute`,
-    { params, page, pageSize }
+    { params, page, pageSize, exportAll }
   ).then(response => {
     return response.data || response;
   });

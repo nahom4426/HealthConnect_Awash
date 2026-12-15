@@ -183,8 +183,8 @@ function getSourceIndicator(source) {
         <span class="block text-sm font-medium text-ink truncate">
           {{ getDisplayPersonName(row) }}
         </span>
-        <span v-if="row.dependantUuid" class="text-xs text-ink-subtle">
-          (Dependant)
+        <span v-if="row.personType === 'DEPENDENT' || row.dependantUuid" class="block text-xs truncate text-ink-subtle">
+          Dependant of {{ normalizeName(row.insuredName) || '—' }}
         </span>
       </div>
 
